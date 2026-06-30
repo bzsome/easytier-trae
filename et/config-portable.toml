@@ -1,0 +1,25 @@
+ipv4 = "10.101.5.211/24"
+dhcp = false
+listeners = []
+
+[network_identity]
+network_name = "bzchao"
+network_secret = "123456"
+
+# 测试用 0.0.0.0 作为 peer url（可移植方案）
+# 桥接器监听 0.0.0.0，0.0.0.0 表示任意本机地址，内核自动选择回环接口
+
+[[peer]]
+uri = "tcp://0.0.0.0:11001"
+
+[[peer]]
+uri = "tcp://0.0.0.0:11002"
+
+[[peer]]
+uri = "tcp://0.0.0.0:11003"
+
+[[peer]]
+uri = "tcp://0.0.0.0:11004"
+
+[[peer]]
+uri = "tcp://0.0.0.0:11005"

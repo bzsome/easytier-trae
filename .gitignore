@@ -1,0 +1,57 @@
+# ===== 日志文件 =====
+*.log
+*.log.*
+
+# ===== 下载文件和压缩包 =====
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+
+# ===== EasyTier 下载的二进制包 =====
+# 源码和配置保留，下载的官方二进制忽略
+/et/easytier-linux-x86_64/
+/et/easytier-linux-x86_64-v*.*.*.zip
+/easytier-linux-x86_64-v*.*.*.zip
+/et.zip
+
+# ===== Go 编译产物 =====
+# 本地编译的二进制不提交
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/tmp/test-server
+/test-server
+/main
+
+# ===== Go 测试和覆盖率 =====
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+.Python
+*.egg-info/
+.venv/
+venv/
+env/
+
+# ===== IDE / 编辑器 =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# ===== Trae 沙箱临时文件 =====
+.trae/

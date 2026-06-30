@@ -1,0 +1,27 @@
+[network_identity]
+network_name = "bzchao"
+network_secret = "123456"
+
+[[peer]]
+uri = "tcp://39.108.52.138:11010"
+
+[[peer]]
+uri = "tcp://124.221.104.29:11010"
+
+[[peer]]
+uri = "tcp://218.183.21.127:11010"
+
+[[peer]]
+uri = "tcp://et.sbgov.cn:11010"
+
+[[peer]]
+uri = "tcp://et2.sbgov.cn:11010"
+
+[[peer]]
+uri = "tcp://ros.scpsl.com.cn:11010"
+
+[[peer]]
+uri = "tcp://turn.js.629957.xyz:11012"
+
+[[peer]]
+uri = "wss://net.qicwken.top/"

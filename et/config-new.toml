@@ -1,0 +1,29 @@
+ipv4 = "10.101.5.210/24"
+dhcp = false
+listeners = []
+
+[network_identity]
+network_name = "bzchao"
+network_secret = "123456"
+
+# 通过本地桥接器（走 HTTP 代理 CONNECT 隧道）连接 TCP peers
+# easytier 源地址绑定 eth0(10.69.2.157)，peer 指向 eth0 IP
+
+[[peer]]
+uri = "tcp://10.69.2.157:11001"
+
+[[peer]]
+uri = "tcp://10.69.2.157:11002"
+
+[[peer]]
+uri = "tcp://10.69.2.157:11003"
+
+[[peer]]
+uri = "tcp://10.69.2.157:11004"
+
+[[peer]]
+uri = "tcp://10.69.2.157:11005"
+
+# UDP peer 无法通过 HTTP CONNECT 隧道，沙箱 UDP 出站也被封锁，会连接失败
+[[peer]]
+uri = "udp://us01.225284.xyz:11010"
