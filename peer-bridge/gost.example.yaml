@@ -1,0 +1,54 @@
+# gost 配置模板（复制为 gost.yaml 后修改）
+#
+# 使用场景：在受限网络环境（如 Trae 云沙箱，仅允许通过 HTTP 代理出站）
+# 中桥接 EasyTier TCP/WS peer。
+#
+# 原理：
+#   1. chains.sandbox-proxy 让所有出站流量先走 HTTP 代理的 CONNECT 隧道
+#   2. 每个 service 在本地监听端口，转发到远程 peer
+#   3. easytier-core 连接 0.0.0.0:本地端口 即等于连接远程 peer
+
+chains:
+- name: sandbox-proxy
+  hops:
+  - name: hop-0
+    nodes:
+    - name: proxy
+      addr: 127.0.0.1:18080        # HTTP 代理地址（按需修改）
+      connector:
+        type: http
+      dialer:
+        type: tcp
+
+services:
+# TCP peer 桥接模板
+- name: bridge-tcp-example
+  addr: :11001                     # 本地监听端口
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-example
+      addr: peer.example.com:11010 # 远程 peer 地址
+
+# WS peer 桥接（与 TCP 完全相同，WS 是 TCP 之上的协议）
+- name: bridge-ws-example
+  addr: :11008
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-ws-example
+      addr: ws-peer.example.com:11011
+
+# 管理 API
+api:
+  addr: :18082                      # 管理 API 端口
+  pathPrefix: /api
+  accesslog: false

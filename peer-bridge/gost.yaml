@@ -1,0 +1,102 @@
+# EasyTier 本地 TCP 桥接配置（基于 gost v3）
+#
+# 原理：每个 service 在本地监听一个端口，通过沙箱 HTTP 代理(127.0.0.1:18080)
+# 的 CONNECT 隧道转发到远程 EasyTier peer。
+#
+# easytier-core 连接 0.0.0.0:110xx -> gost 转发 -> 沙箱 HTTP 代理 -> 远程 peer
+
+# 转发链：所有出站流量先走沙箱 HTTP 代理
+chains:
+- name: sandbox-proxy
+  hops:
+  - name: hop-0
+    nodes:
+    - name: proxy
+      addr: 127.0.0.1:18080        # 沙箱 HTTP 代理
+      connector:
+        type: http                  # 通过 HTTP CONNECT 建立隧道
+      dialer:
+        type: tcp
+
+# 桥接服务：每个本地端口对应一个远程 peer
+services:
+# === TCP peer 桥接 ===
+- name: bridge-11001-aliyun-gz
+  addr: :11001
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-aliyun-gz
+      addr: 39.108.52.138:11010
+
+- name: bridge-11002-sbgov
+  addr: :11002
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-sbgov
+      addr: et.sbgov.cn:11010
+
+- name: bridge-11003-sbgov2
+  addr: :11003
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-sbgov2
+      addr: et2.sbgov.cn:11010
+
+- name: bridge-11004-scpsl
+  addr: :11004
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-scpsl
+      addr: ros.scpsl.com.cn:11010
+
+- name: bridge-11005-225284
+  addr: :11005
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-225284
+      addr: 225284.xyz:11010
+
+# === WS peer 桥接（WS 基于 TCP，透明转发字节流）===
+- name: bridge-11008-bzchao-ws
+  addr: :11008
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-bzchao-ws
+      addr: et.bzchao.com:11011
+
+# 管理 API：状态查询 / 健康检查
+# 注意：沙箱可能已占用 18081，改用 18082
+api:
+  addr: :18082
+  pathPrefix: /api
+  accesslog: false

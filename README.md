@@ -1,0 +1,92 @@
+# easytier-trae
+
+在 Trae 云沙箱中通过 EasyTier 组网的完整方案，包含三个子模块。
+
+## 架构
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Trae 云沙箱 (/workspace)                  │
+│                                                             │
+│  ┌──────────────┐    ┌─────────────┐    ┌───────────────┐  │
+│  │ system-api   │    │ easytier    │    │ peer-bridge   │  │
+│  │ (Go :8080)   │    │ (v2.6.4)    │    │ (gost v3.2.6) │  │
+│  │              │    │             │    │               │  │
+│  │ /health      │    │ 连接本地    │    │ 监听 11001-   │  │
+│  │ /system      │───▶│ gost 端口   │───▶│ 11008,通过    │  │
+│  │ /echo        │    │ 11001-11008 │    │ HTTP 代理转发 │  │
+│  └──────────────┘    └─────────────┘    └───────┬───────┘  │
+│                                                 │          │
+└─────────────────────────────────────────────────┼──────────┘
+                                                  │
+                                    ┌─────────────▼─────────────┐
+                                    │  沙箱 HTTP 代理            │
+                                    │  127.0.0.1:18080          │
+                                    │  (CONNECT 隧道)            │
+                                    └─────────────┬─────────────┘
+                                                  │
+                                    ┌─────────────▼─────────────┐
+                                    │  远程 EasyTier peers       │
+                                    │  (TCP/WS 公共服务器)       │
+                                    └───────────────────────────┘
+```
+
+## 子模块
+
+| 模块 | 路径 | 说明 |
+|------|------|------|
+| **system-api** | [system-api/](./system-api/) | Go HTTP 服务（:8080），提供健康检查和系统信息接口 |
+| **peer-bridge** | [peer-bridge/](./peer-bridge/) | 基于 gost v3.2.6 的端口桥接器，通过沙箱 HTTP 代理转发到远程 peer |
+| **easytier** | [easytier/](./easytier/) | EasyTier v2.6.4 客户端，连接 `bzchao` 虚拟网络 |
+
+## 网络环境
+
+Trae 云沙箱网络限制：
+- UDP 出站完全封锁
+- TCP 直连非标准端口封锁
+- 仅 HTTP 代理 `127.0.0.1:18080` 可出站（支持 CONNECT 隧道到任意 TCP 端口）
+
+因此 EasyTier 不能直连远程 peer，需要 peer-bridge 通过 HTTP 代理的 CONNECT 隧道中转。
+
+## 启动顺序
+
+```bash
+# 1. 启动桥接器（必须先启动）
+bash peer-bridge/start.sh
+
+# 2. 启动 EasyTier（连接本地桥接端口）
+bash easytier/start.sh
+
+# 3. 启动系统 API 服务（可选）
+cd system-api
+go run .
+```
+
+## 快速验证
+
+```bash
+# 桥接器状态
+curl http://localhost:18082/api/config
+
+# EasyTier peer 列表
+/workspace/easytier/easytier-linux-x86_64/easytier-cli peer
+
+# 系统 API
+curl http://localhost:8080/health
+curl http://localhost:8080/system
+```
+
+## 依赖版本
+
+| 组件 | 版本 |
+|------|------|
+| EasyTier | 2.6.4 |
+| gost | 3.2.6 |
+| Go | 1.21+ |
+
+## 详细文档
+
+- [Trae 沙箱环境分析](./Trae沙箱环境分析.md) — 网络限制、预装服务、开发影响
+- [easytier README](./easytier/README.md) — 配置说明、成功标志、已知限制、故障排查
+- [peer-bridge README](./peer-bridge/README.md) — gost 配置和使用说明
+- [system-api README](./system-api/README.md) — API 接口说明

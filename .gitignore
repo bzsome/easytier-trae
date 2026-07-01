@@ -10,12 +10,20 @@
 *.7z
 *.rar
 
-# ===== EasyTier 下载的二进制包 =====
-# 源码和配置保留，下载的官方二进制忽略
-/et/easytier-linux-x86_64/
-/et/easytier-linux-x86_64-v*.*.*.zip
+# ===== EasyTier 二进制包 =====
+# 仅保留 easytier-core（核心运行文件），其余二进制忽略
+/easytier/easytier-linux-x86_64/*
+!/easytier/easytier-linux-x86_64/easytier-core
+/easytier/easytier-linux-x86_64-v*.*.*.zip
 /easytier-linux-x86_64-v*.*.*.zip
-/et.zip
+
+# ===== peer-bridge: 运行时文件 =====
+# gost 二进制和配置保留入库，运行时文件忽略
+/peer-bridge/gost.pid
+/peer-bridge/logs/
+
+# ===== easytier: 运行时文件 =====
+/easytier/logs/
 
 # ===== Go 编译产物 =====
 # 本地编译的二进制不提交
@@ -24,6 +32,8 @@
 *.dll
 *.so
 *.dylib
+/system-api/system-api
+/system-api/test-server
 /tmp/test-server
 /test-server
 /main
