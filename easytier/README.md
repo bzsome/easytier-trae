@@ -11,6 +11,8 @@ easytier/
 ├── config-bridge.toml          # EasyTier 配置（含 peer 列表）
 ├── start.sh                    # 启动脚本（自动检查/下载二进制）
 ├── stop.sh                     # 停止脚本
+├── logs/                       # 日志目录（gitignore）
+│   └── easytier.log
 └── README.md
 ```
 
@@ -81,7 +83,7 @@ uri = "tcp://0.0.0.0:11001"   # 通过 gost 桥接到远程 peer
 
 2. **easytier-cli peer** 显示公共服务器 P2P 直连（4 TCP + 1 WS）
 
-3. **easytier-cli node** 显示虚拟 IP `10.101.5.212/24`
+3. **easytier-cli node** 显示虚拟 IP（DHCP 自动分配）
 
 4. **easytier-cli route** 显示 8+ 个客户端节点通过中继可达（10.101.5.x 网段）
 
@@ -97,7 +99,7 @@ HTTP CONNECT 只支持 TCP，沙箱 UDP 出站也被完全封锁。UDP peer 会�
 `--no-tun true` 模式下无 TUN 网卡，本节点无法直接 ping 其他节点的虚拟 IP。其他节点也无法主动访问本节点（需通过应用层转发）。
 
 ### 虚拟 IP 需唯一
-不同电脑用不同的 `ipv4` 值，避免冲突（如 211/212/213）。
+不同电脑用不同的 `ipv4` 值，避免冲突。开启 DHCP 时由网络自动分配，无需手动指定。
 
 ### 进程可能被清理
 沙箱会话结束或长时间运行，后台进程可能被杀。重要场景需用前台 `long_running` 模式或守护进程。
@@ -133,15 +135,15 @@ printf "CONNECT 39.108.52.138:11010 HTTP/1.1\r\nHost: 39.108.52.138:11010\r\n\r\
 
 **解决**：
 ```bash
-pkill -9 -f easytier-core; bash /workspace/peer-bridge/stop.sh; sleep 2
+pkill -9 -f easytier-core; bash ../peer-bridge/stop.sh; sleep 2
 # 确认无残留
 pgrep -af "easytier|gost"
 ```
 
 ### 虚拟 IP 冲突
 
-**现象**：`easytier-cli node` 显示的 Virtual IP 不是配置的 `10.101.5.212`。
+**现象**：`easytier-cli node` 显示的 Virtual IP 不是预期的值。
 
 **原因**：该 IP 已被网络中其他节点占用。
 
-**解决**：修改 `config-bridge.toml` 中的 `ipv4` 为未占用的 IP。
+**解决**：修改 `config-bridge.toml` 中的 `ipv4` 为未占用的 IP，或开启 DHCP 自动分配。

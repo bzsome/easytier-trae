@@ -7,7 +7,7 @@ ET_VERSION="v2.6.4"
 ET_URL="https://github.com/EasyTier/EasyTier/releases/download/${ET_VERSION}/easytier-linux-x86_64-${ET_VERSION}.zip"
 ET_BIN="./easytier-linux-x86_64/easytier-core"
 ET_CLI="./easytier-linux-x86_64/easytier-cli"
-CONFIG="/workspace/easytier/config-bridge.toml"
+CONFIG="./config-bridge.toml"
 
 # 检查 easytier-core 二进制，不存在则自动下载
 if [ ! -x "$ET_BIN" ]; then

@@ -25,6 +25,11 @@
 # ===== easytier: 运行时文件 =====
 /easytier/logs/
 
+# ===== system-api: 运行时文件 =====
+/system-api/system-api
+/system-api/system-api.pid
+/system-api/logs/
+
 # ===== Go 编译产物 =====
 # 本地编译的二进制不提交
 *.exe

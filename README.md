@@ -48,18 +48,26 @@ Trae 云沙箱网络限制：
 
 因此 EasyTier 不能直连远程 peer，需要 peer-bridge 通过 HTTP 代理的 CONNECT 隧道中转。
 
-## 启动顺序
+## 启动与停止
 
 ```bash
-# 1. 启动桥接器（必须先启动）
-bash peer-bridge/start.sh
+# 一键启动（按顺序：peer-bridge → easytier → system-api）
+bash start.sh
 
-# 2. 启动 EasyTier（连接本地桥接端口）
-bash easytier/start.sh
+# 一键停止
+bash stop.sh
+```
 
-# 3. 启动系统 API 服务（可选）
-cd system-api
-go run .
+也可单独启动/停止单个子模块：
+
+```bash
+bash peer-bridge/start.sh    # 启动桥接器
+bash easytier/start.sh       # 启动 EasyTier
+bash system-api/start.sh     # 启动系统 API
+
+bash peer-bridge/stop.sh     # 停止桥接器
+bash easytier/stop.sh        # 停止 EasyTier
+bash system-api/stop.sh      # 停止系统 API
 ```
 
 ## 快速验证
@@ -69,7 +77,7 @@ go run .
 curl http://localhost:18082/api/config
 
 # EasyTier peer 列表
-/workspace/easytier/easytier-linux-x86_64/easytier-cli peer
+easytier/easytier-linux-x86_64/easytier-cli peer
 
 # 系统 API
 curl http://localhost:8080/health

@@ -152,7 +152,7 @@ api:
 
 ## 与 EasyTier 配合
 
-EasyTier 配置（`et/config-bridge.toml`）中的 peer uri 指向本地桥接端口：
+EasyTier 配置（`easytier/config-bridge.toml`）中的 peer uri 指向本地桥接端口：
 
 ```toml
 [[peer]]

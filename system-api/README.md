@@ -19,21 +19,28 @@
 system-api/
 ├── main.go           # HTTP 服务主程序，监听 :8080
 ├── system_info.go    # 系统信息采集（CPU/内存/磁盘/负载/uptime）
-└── go.mod
+├── go.mod
+├── start.sh          # 启动脚本（自动编译 + 后台启动）
+├── stop.sh           # 停止脚本
+├── logs/             # 日志目录（gitignore）
+│   └── system-api.log
+└── README.md
 ```
 
 ## 使用
 
-### 运行
+### 启动
 
 ```bash
-cd system-api
-go run .
+bash start.sh
 ```
 
-服务监听 `:8080`，输出：
-```
-Test server listening on http://localhost:8080
+脚本会自动编译（源码有更新时重新编译）并后台启动，日志写入 `logs/system-api.log`。
+
+### 停止
+
+```bash
+bash stop.sh
 ```
 
 ### 测试接口
