@@ -1,5 +1,5 @@
 #!/bin/bash
-# 停止所有子模块
+# 停止所有服务
 # 停止顺序：system-api → easytier → peer-bridge
 set -e
 cd "$(dirname "$0")"
