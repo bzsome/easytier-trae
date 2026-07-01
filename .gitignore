@@ -11,9 +11,10 @@
 *.rar
 
 # ===== EasyTier 二进制包 =====
-# 仅保留 easytier-core（核心运行文件），其余二进制忽略
+# 保留 easytier-core 和 easytier-cli，其余二进制忽略
 /easytier/easytier-linux-x86_64/*
 !/easytier/easytier-linux-x86_64/easytier-core
+!/easytier/easytier-linux-x86_64/easytier-cli
 /easytier/easytier-linux-x86_64-v*.*.*.zip
 /easytier-linux-x86_64-v*.*.*.zip
 
