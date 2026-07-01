@@ -81,6 +81,18 @@ services:
     - name: peer-225284
       addr: 225284.xyz:11010
 
+- name: bridge-11006-bzchao-tcp
+  addr: :11006
+  handler:
+    type: tcp
+    chain: sandbox-proxy
+  listener:
+    type: tcp
+  forwarder:
+    nodes:
+    - name: peer-bzchao-tcp
+      addr: et.bzchao.com:11010
+
 # === WS peer 桥接（WS 基于 TCP，透明转发字节流）===
 - name: bridge-11008-bzchao-ws
   addr: :11008
