@@ -6,7 +6,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    Trae 云沙箱 (/workspace)                  │
+│                    Trae 云沙箱                               │
 │                                                             │
 │  ┌──────────────┐    ┌─────────────┐    ┌───────────────┐  │
 │  │ system-api   │    │ easytier    │    │ peer-bridge   │  │
@@ -45,13 +45,14 @@ Trae 云沙箱网络限制：
 - UDP 出站完全封锁
 - TCP 直连非标准端口封锁
 - 仅 HTTP 代理 `127.0.0.1:18080` 可出站（支持 CONNECT 隧道到任意 TCP 端口）
+- 部分海外站点被代理策略限制（如 Google、httpbin.org）
 
 因此 EasyTier 不能直连远程 peer，需要 peer-bridge 通过 HTTP 代理的 CONNECT 隧道中转。
 
 ## 启动与停止
 
 ```bash
-# 一键启动（按顺序：peer-bridge → easytier → system-api）
+# 一键启动（按顺序：peer-bridge → easytier → 激活全局代理 → 快速健康检查）
 bash start.sh
 
 # 一键停止
@@ -70,6 +71,13 @@ bash easytier/stop.sh        # 停止 EasyTier
 bash system-api/stop.sh      # 停止系统 API
 ```
 
+## 重要说明
+
+EasyTier 使用 `--no-tun true` 模式（无 TUN 虚拟网卡），因此：
+- **ICMP ping 不可用**，虚拟网络 IP 之间无法互相 ping
+- 请使用 **TCP 工具**（nc、curl、ssh）测试连通性
+- 本机虚拟 IP 由 DHCP 自动分配（通常为 `10.101.5.x`）
+
 ## 快速验证
 
 ```bash
@@ -77,7 +85,13 @@ bash system-api/stop.sh      # 停止系统 API
 curl http://localhost:18082/api/config
 
 # EasyTier peer 列表
-easytier/easytier-linux-x86_64/easytier-cli peer
+./easytier/easytier-linux-x86_64/easytier-cli peer
+
+# 虚拟网络 TCP 连通性测试（替代 ping）
+nc -zv -w 5 10.101.5.239 22
+
+# 通过 SOCKS5 代理访问虚拟网络节点
+curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80
 
 # 系统 API
 curl http://localhost:8080/health

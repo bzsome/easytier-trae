@@ -43,8 +43,8 @@ bash start.sh
 ```
 gost 已启动
   pid: 12345
-  配置: /workspace/peer-bridge/gost.yaml
-  日志: /workspace/peer-bridge/logs/gost.log
+  配置: ./peer-bridge/gost.yaml
+  日志: ./peer-bridge/logs/gost.log
   管理 API: http://localhost:18082/api
   桥接端口: 11001-11008
 ```

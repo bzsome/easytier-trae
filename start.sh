@@ -1,6 +1,6 @@
 #!/bin/bash
 # EasyTier Trae 启动脚本
-# 默认执行流程：peer-bridge → easytier → 激活全局代理 → 测试网络状态
+# 默认执行流程：peer-bridge → easytier → 激活全局代理 → 快速健康检查
 # SSH 服务和 system-api 作为可选项
 
 set -e
@@ -14,7 +14,7 @@ TEST_NETWORK=true
 usage() {
     echo "用法: bash start.sh [选项]"
     echo ""
-    echo "默认流程：启动 peer-bridge → easytier → 激活全局代理 → 测试网络"
+    echo "默认流程：启动 peer-bridge → easytier → 激活全局代理 → 快速健康检查"
     echo ""
     echo "选项："
     echo "  -s, --with-ssh        启动 SSH 服务（默认不启动）"
@@ -87,9 +87,9 @@ echo "===== 3/4 激活全局 SOCKS5 代理 ====="
 source ./activate-proxy.sh
 echo ""
 
-# ========== 4. 测试网络状态 ==========
+# ========== 4. 快速健康检查 ==========
 if [[ "$TEST_NETWORK" == true ]]; then
-    echo "===== 4/4 测试网络状态 ====="
+    echo "===== 4/4 快速健康检查 ====="
     echo ""
 
     # 4.1 检查 EasyTier peer 列表
@@ -100,65 +100,8 @@ if [[ "$TEST_NETWORK" == true ]]; then
     echo "在线虚拟网络节点数: $PEER_COUNT"
     echo ""
 
-    # 4.2 等待 relay 连接建立（部分 peer 通过 relay 连接，需要更长时间）
-    echo "--- 4.2 等待虚拟网络连接稳定（10秒）---"
-    sleep 10
-    echo "  等待完成"
-    echo ""
-
-    # 4.3 测试 SSH 连接到关键节点（使用显式 ProxyCommand，不依赖包装脚本）
-    echo "--- 4.3 SSH 连接测试 ---"
-    SSH_TEST_IP="10.101.5.239"
-    if command -v sshpass >/dev/null 2>&1 && command -v nc >/dev/null 2>&1; then
-        SSH_RETRY=0
-        SSH_MAX_RETRY=3
-        while [[ $SSH_RETRY -lt $SSH_MAX_RETRY ]]; do
-            # 显式指定 ProxyCommand，绕过 ssh config 和包装脚本
-            if sshpass -p '1234' ssh \
-                -o ConnectTimeout=8 \
-                -o StrictHostKeyChecking=no \
-                -o UserKnownHostsFile=/dev/null \
-                -o ProxyCommand="nc -X 5 -x 127.0.0.1:10888 %h %p" \
-                root@$SSH_TEST_IP "echo '  SSH_OK: $(hostname)'" 2>/dev/null; then
-                echo "  结果: $SSH_TEST_IP SSH 连接成功"
-                break
-            fi
-            SSH_RETRY=$((SSH_RETRY + 1))
-            if [[ $SSH_RETRY -lt $SSH_MAX_RETRY ]]; then
-                echo "  第 $SSH_RETRY 次尝试失败，5秒后重试..."
-                sleep 5
-            else
-                echo "  结果: $SSH_TEST_IP SSH 连接失败（已重试 $SSH_MAX_RETRY 次）"
-            fi
-        done
-    else
-        echo "  sshpass 或 nc 未安装，跳过 SSH 测试"
-    fi
-    echo ""
-
-    # 4.4 测试虚拟网络端口连通性
-    echo "--- 4.4 虚拟网络端口扫描 ---"
-    VIRTUAL_IPS=("10.101.5.239" "10.101.5.50" "10.101.5.80")
-    for ip in "${VIRTUAL_IPS[@]}"; do
-        NC_RETRY=0
-        NC_MAX_RETRY=3
-        while [[ $NC_RETRY -lt $NC_MAX_RETRY ]]; do
-            if nc -zv -w 5 "$ip" 22 >/dev/null 2>&1; then
-                echo "  $ip:22  开放"
-                break
-            fi
-            NC_RETRY=$((NC_RETRY + 1))
-            if [[ $NC_RETRY -lt $NC_MAX_RETRY ]]; then
-                sleep 3
-            else
-                echo "  $ip:22  不可达（已重试 $NC_MAX_RETRY 次）"
-            fi
-        done
-    done
-    echo ""
-
-    # 4.5 测试本地服务状态
-    echo "--- 4.5 本地服务状态 ---"
+    # 4.2 本地服务状态检查
+    echo "--- 4.2 本地服务状态 ---"
     if curl -s --connect-timeout 2 "http://localhost:18082/api/config" >/dev/null 2>&1; then
         echo "  gost API (localhost:18082): 正常"
     else
@@ -186,10 +129,20 @@ if [[ "$TEST_NETWORK" == true ]]; then
             echo "  system-api (localhost:8080): 异常或未启动"
         fi
     fi
+
+    # 4.3 虚拟网络 TCP 连通性快速测试（仅测试一个节点，最多 5 秒）
+    echo ""
+    echo "--- 4.3 虚拟网络连通性（TCP 10.101.5.239:22）---"
+    if nc -zv -w 5 10.101.5.239 22 >/dev/null 2>&1; then
+        echo "  10.101.5.239:22 连通"
+    else
+        echo "  10.101.5.239:22 不可达（可能 relay 尚未建立，稍后重试）"
+    fi
     echo ""
 fi
 
 # ========== 完成提示 ==========
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 echo "===== 启动完成 ====="
 echo ""
 echo "核心服务："
@@ -207,10 +160,13 @@ fi
 
 echo "虚拟网络访问："
 echo "  SSH:           ssh root@10.101.5.239"
-echo "  curl:          curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:9090"
+echo "  curl:          curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80"
 echo "  Python/nc:     已激活全局代理，直接使用"
 echo ""
+echo "注意：EasyTier 使用 --no-tun 模式，无虚拟网卡，ICMP ping 不可用。"
+echo "      请使用 TCP 工具（nc/curl/ssh）测试虚拟网络连通性。"
+echo ""
 echo "全局代理：当前 shell 已激活（LD_PRELOAD + ssh config）"
-echo "新终端执行:    source /workspace/easytier-trae/activate-proxy.sh"
+echo "新终端执行:    source ${SCRIPT_DIR}/activate-proxy.sh"
 echo ""
 echo "停止:          bash stop.sh"

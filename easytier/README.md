@@ -46,6 +46,10 @@ bash easytier/start.sh
 
 # 查看本节点信息
 ./easytier-linux-x86_64/easytier-cli node
+
+# TCP 连通性测试（替代 ping，因为 --no-tun 模式无虚拟网卡）
+nc -zv -w 5 10.101.5.239 22
+curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80
 ```
 
 ### 配置说明

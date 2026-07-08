@@ -1,6 +1,7 @@
 #!/bin/bash
 # EasyTier 全局代理激活脚本
-# 用法: source /workspace/easytier-trae/activate-proxy.sh
+# 用法: source /data/user/work/easytier-trae/activate-proxy.sh
+# 或在项目根目录: source ./activate-proxy.sh
 #
 # 架构：
 #   Python/nc/curl/任意程序 --LD_PRELOAD(proxychains)--> EasyTier SOCKS5(:10888) --> 虚拟网络
@@ -10,8 +11,8 @@
 # source 后，当前 shell 中所有程序无需任何配置即可访问虚拟网络。
 # SSH 使用自定义包装脚本自动排除 LD_PRELOAD（避免劫持 ProxyCommand）。
 
-# 脚本目录：硬编码路径（确保 source 时正确解析）
-SCRIPT_DIR="/workspace/easytier-trae"
+# 脚本目录：使用 SOURCE 路径动态解析，兼容任意安装位置
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GOST_ADDR="127.0.0.1:1080"
 ET_SOCKS5="127.0.0.1:10888"
 PROXYCHAINS_SO="/usr/lib/x86_64-linux-gnu/libproxychains.so.4"
@@ -62,7 +63,7 @@ fi
 unset ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy 2>/dev/null
 
 # ====== no_proxy 排除 ======
-export NO_PROXY="localhost,127.0.0.1,::1,10.70.0.0/12,10.64.0.0/12,169.254.0.0/16"
+export NO_PROXY="localhost,127.0.0.1,::1,10.70.0.0/12,10.64.0.0/12,10.101.0.0/16,169.254.0.0/16"
 export no_proxy="${NO_PROXY}"
 
 # ====== SSH 配置 ======

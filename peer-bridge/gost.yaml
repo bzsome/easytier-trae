@@ -7,7 +7,7 @@
 #
 # 使用方式（二选一）：
 #   方式 A（推荐）：ALL_PROXY=socks5://127.0.0.1:1080 + no_proxy=10.70.0.0/12,127.0.0.1
-#   方式 B（shell 激活）：source /workspace/easytier-trae/activate-proxy.sh
+#   方式 B（shell 激活）：source ./activate-proxy.sh（在项目根目录执行）
 #
 # gost :1080 不做任何路由/分流，纯粹作为 SOCKS5/HTTP 双协议入口，
 # 把所有流量透传给 EasyTier SOCKS5(:10888)。由客户端的 no_proxy 控制哪些直连。

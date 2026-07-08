@@ -50,10 +50,10 @@ echo "  pid: $ET_PID"
 echo "  配置: $CONFIG"
 echo "  日志: $(pwd)/logs/easytier.log"
 echo ""
-echo "等待 15 秒后查看 peer 列表..."
-sleep 15
+echo "等待 5 秒后查看 peer 列表..."
+sleep 5
 if [ -x "$ET_CLI" ]; then
-    "$ET_CLI" peer 2>&1 | head -20
+    "$ET_CLI" peer 2>&1
 fi
 echo ""
 echo "查看日志：tail -f logs/easytier.log"
