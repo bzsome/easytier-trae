@@ -26,10 +26,10 @@
 # ===== easytier: 运行时文件 =====
 /easytier/logs/
 
-# ===== system-api: 运行时文件 =====
-/test-api/test-api
-/test-api/test-api.pid
-/test-api/logs/
+# ===== test-api: 运行时文件 =====
+/other/test-api/test-api
+/other/test-api/test-api.pid
+/other/test-api/logs/
 
 # ===== Go 编译产物 =====
 # 本地编译的二进制不提交

@@ -9,9 +9,9 @@
 #     本地                  → 直连
 #
 # 实现方式：
-#   curl/git/wget          → ALL_PROXY(socks5h://:28080) → router
+#   curl/wget             → ALL_PROXY(socks5h://:28080) → router
 #   nc/python/其他程序     → LD_PRELOAD(proxychains) → router(:28080)
-#   SSH                    → ssh config ProxyCommand → EasyTier(:10888)（绕过 proxychains）
+#   SSH                    → 需手动配置 ~/.ssh/config（参见 box-proxy/README.md）
 
 # 脚本目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -95,28 +95,6 @@ if [ -f "$PROXYCHAINS_SO" ]; then
 fi
 unset _ACTIVATE_OLD_LD_PRELOAD
 
-# ====== SSH 配置（虚拟网段直连 EasyTier，绕过 router）======
-SSH_CONFIG="${HOME}/.ssh/config"
-mkdir -p "${HOME}/.ssh" && chmod 700 "${HOME}/.ssh"
-if ! grep -q "# === EasyTier Auto-Config ===" "$SSH_CONFIG" 2>/dev/null; then
-    cat >> "$SSH_CONFIG" <<'EOF'
-
-# === EasyTier Auto-Config ===
-Host 10.101.*
-    ProxyCommand env -u LD_PRELOAD nc -X 5 -x 127.0.0.1:10888 %h %p
-    StrictHostKeyChecking no
-    UserKnownHostsFile /dev/null
-    ServerAliveInterval 30
-    ServerAliveCountMax 3
-# === End EasyTier Config ===
-EOF
-    chmod 600 "$SSH_CONFIG"
-fi
-
-# ====== Git 代理 ======
-git config --global http.proxy "socks5h://127.0.0.1:28080" 2>/dev/null
-git config --global https.proxy "socks5h://127.0.0.1:28080" 2>/dev/null
-
 echo "代理已激活（统一入口 :28080）"
 echo ""
 echo "  router(:28080) 智能路由："
@@ -127,12 +105,11 @@ echo ""
 echo "  流量路径："
 echo "    curl/git/wget    → ALL_PROXY(socks5h) → router(:28080) → 自动路由"
 echo "    nc/python/其他   → LD_PRELOAD(proxychains) → router(:28080) → 自动路由"
-echo "    SSH              → ssh config → EasyTier(:10888)（直连，绕过 router）"
+echo "    SSH              → 需手动配置（参见 box-proxy/README.md \"SSH 配置\" 章节）"
 echo ""
 echo "  无需任何前缀，直接使用："
 echo "    curl http://10.101.5.239:80      # 自动走虚拟网段"
 echo "    curl https://www.baidu.com       # 自动走公网"
-echo "    ssh root@10.101.5.239            # 自动走虚拟网段"
 echo ""
 echo "  取消代理："
 echo "    unset LD_PRELOAD ALL_PROXY HTTP_PROXY HTTPS_PROXY http_proxy https_proxy"

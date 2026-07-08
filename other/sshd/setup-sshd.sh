@@ -1,7 +1,7 @@
 #!/bin/bash
 # 安装并配置 SSH 服务
-# 用法：bash docs/setup-ssh.sh [密码]
-# 示例：bash docs/setup-ssh.sh 123456
+# 用法：bash other/sshd/setup-sshd.sh [密码]
+# 示例：bash other/sshd/setup-sshd.sh 123456
 set -e
 
 PASSWORD="${1:-}"
