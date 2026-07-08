@@ -12,10 +12,14 @@
 │  │ peer-bridge  │  │ easytier     │  │ test-api     │  │box-    │ │
 │  │ (gost v3.2.6)│  │ (v2.6.4)     │  │ (Go :8080)   │  │proxy   │ │
 │  │              │  │              │  │              │  │        │ │
-│  │ 11001-11008  │→→│ SOCKS5:10888 │  │ /health      │  │activate│ │
-│  │ peer 桥接    │  │ 虚拟组网     │  │ /system      │  │test    │ │
-│  └──────┬───────┘  └──────┬───────┘  └──────────────┘  └────────┘ │
-│         │                 │                                       │
+│  │ 11001-11008  │→→│ SOCKS5:10888 │  │ /health      │  │router │ │
+│  │ peer 桥接    │  │ 虚拟组网     │  │ /system      │  │:10800 │ │
+│  └──────┬───────┘  └──────┬───────┘  └──────────────┘  └────┬───┘ │
+│         │                 │                                  │     │
+│         │                 │         ┌────────────────────────┘     │
+│         │                 │         │  智能路由                      │
+│         │                 │    10.101.x.x → EasyTier(:10888)       │
+│         │                 │    其他         → 沙箱代理(:18080)     │
 └─────────┼─────────────────┼───────────────────────────────────────┘
           │                 │
           │    ┌────────────▼────────────┐
@@ -29,13 +33,16 @@
                └─────────────────────────┘
 ```
 
-## 代理分类
+## 代理分类（统一入口 :10800）
 
-| 类别 | 目标 | 代理方式 | 说明 |
-|------|------|----------|------|
-| **虚拟网段** | 10.101.0.0/16 | EasyTier SOCKS5(:10888) | 通过 LD_PRELOAD(proxychains) 或 SSH ProxyCommand |
-| **公网** | 其他所有 | 沙箱 HTTP 代理(:18080) | 通过 ALL_PROXY / http_proxy 环境变量 |
-| **本地** | localhost / 127.0.0.1 | 直连 | no_proxy 排除 |
+激活代理后，所有程序通过统一入口 `router(:10800)` 自动路由：
+
+| 类别 | 目标 | 路由 | 说明 |
+|------|------|------|------|
+| **虚拟网段** | 10.101.0.0/16 | router(:10800) → EasyTier SOCKS5(:10888) | 自动识别，无需手动指定 |
+| **公网** | 其他所有 | router(:10800) → 沙箱 HTTP 代理(:18080) | 自动识别，无需手动指定 |
+| **本地** | localhost / 127.0.0.1 | router → 直连 | 自动排除 |
+| **SSH** | 10.101.* | ssh config → EasyTier(:10888) | 绕过 router，避免循环 |
 
 ## 子模块
 
@@ -97,23 +104,27 @@ EasyTier 使用 `--no-tun true` 模式（无 TUN 虚拟网卡），因此：
 ## 快速验证
 
 ```bash
+# 一键启动
+bash start.sh
+
+# 激活代理（统一入口，自动路由）
+source ./box-proxy/activate.sh
+
+# 激活后无需任何前缀，直接使用：
+curl http://10.101.5.239:80              # 自动走虚拟网段
+ssh root@10.101.5.239                    # 自动走虚拟网段
+curl https://www.baidu.com               # 自动走公网
+git clone https://github.com/...         # 自动走公网
+nc -zv 10.101.5.239 22                   # 自动走虚拟网段
+
+# 网络测试
+bash ./box-proxy/test.sh
+
 # 桥接器状态
 curl http://localhost:18082/api/config
 
 # EasyTier peer 列表
 ./easytier/easytier-linux-x86_64/easytier-cli peer
-
-# 虚拟网络 TCP 连通性测试（替代 ping）
-nc -zv -w 5 10.101.5.239 22
-
-# 通过 SOCKS5 代理访问虚拟网络节点
-curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80
-
-# 激活代理（双通道：虚拟网段 + 公网）
-source ./box-proxy/activate.sh
-
-# 网络测试（2 个国内站点 + 虚拟网络）
-bash ./box-proxy/test.sh
 
 # 系统 API（需先启动 test-api）
 curl http://localhost:8080/health

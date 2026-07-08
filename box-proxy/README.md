@@ -1,23 +1,26 @@
 # box-proxy
 
-代理模块，提供双通道网络访问：虚拟网段走 EasyTier，公网走沙箱 HTTP 代理。
+代理模块，提供统一入口 `:10800`，根据目标地址自动路由到虚拟网段或公网。
 
 ## 文件
 
 ```
 box-proxy/
-├── activate.sh       # 代理激活脚本（双通道：虚拟网段 + 公网）
-├── test.sh           # 网络连通性测试（2 个国内站点 + 虚拟网络）
+├── router.py         # SOCKS5 智能路由代理（监听 :10800）
+├── activate.sh       # 代理激活脚本（启动 router + 配置环境）
+├── test.sh           # 网络连通性测试（国内 + 虚拟网络）
 └── README.md
 ```
 
-## 代理分类
+## 智能路由
 
-| 类别 | 目标 | 代理方式 | 端口 | 说明 |
-|------|------|----------|------|------|
-| **虚拟网段** | 10.101.0.0/16 | EasyTier SOCKS5 | :10888 | EasyTier 虚拟组网 |
-| **公网** | 其他所有 | 沙箱 HTTP 代理 | :18080 | 支持 CONNECT 隧道 |
-| **本地** | localhost/127.0.0.1 | 直连 | - | no_proxy 排除 |
+`router(:10800)` 接收所有 SOCKS5 连接请求，根据目标地址自动选择上游：
+
+| 目标 | 路由 | 上游 |
+|------|------|------|
+| `10.101.0.0/16` | router(:10800) → EasyTier(:10888) | EasyTier 虚拟网络 |
+| 公网域名/IP | router(:10800) → 沙箱 HTTP(:18080) | 沙箱 HTTP 代理 |
+| `127.0.0.0/8`, `::1` | router → 直连 | 本地 |
 
 ## 使用
 
@@ -27,10 +30,24 @@ box-proxy/
 source ./box-proxy/activate.sh
 ```
 
-激活后自动配置双通道：
-- `LD_PRELOAD` → proxychains → EasyTier SOCKS5（虚拟网段）
-- `ALL_PROXY` / `http_proxy` / `https_proxy` → 沙箱 HTTP 代理（公网）
-- `no_proxy` → 排除本地和虚拟网段（虚拟网段由 LD_PRELOAD 处理）
+激活后自动完成：
+1. 启动 `router.py`（如果未运行），监听 `:10800`
+2. 配置 `proxychains` 只走 `router(:10800)`
+3. 设置 `ALL_PROXY=socks5://127.0.0.1:10800`
+4. 配置 SSH config（虚拟网段直连 EasyTier `:10888`，绕过 router）
+
+### 使用示例
+
+激活后无需任何前缀：
+
+```bash
+curl http://10.101.5.239:80          # 自动走虚拟网段
+ssh root@10.101.5.239                # 自动走虚拟网段
+curl https://www.baidu.com           # 自动走公网
+git clone https://github.com/...     # 自动走公网
+python3 your_script.py               # socket 自动路由
+nc -zv 10.101.5.239 22               # 自动走虚拟网段
+```
 
 ### 网络测试
 
@@ -39,36 +56,43 @@ bash box-proxy/test.sh
 ```
 
 检测内容：
-- **公网**：baidu.com、qq.com（通过 HTTP 代理 :18080）
-- **虚拟网段**：10.101.5.239:22 和 :80（通过 EasyTier SOCKS5 :10888）
+- **公网**：baidu.com、qq.com
+- **虚拟网段**：10.101.5.239:22 和 :80
+
+### 停止 router
+
+```bash
+python3 box-proxy/router.py --stop
+```
 
 ### 取消代理
 
 ```bash
-unset LD_PRELOAD ALL_PROXY http_proxy https_proxy
+unset LD_PRELOAD ALL_PROXY HTTP_PROXY HTTPS_PROXY
 ```
 
 ## 原理
 
 ```
-程序发起连接
+用户命令
     |
-    ├── 虚拟网段 (10.101.x.x)
-    |     |
-    |     ├── SSH → ~/.ssh/config ProxyCommand → nc → EasyTier SOCKS5(:10888)
-    |     └── nc/curl/python → LD_PRELOAD(proxychains) → EasyTier SOCKS5(:10888)
+    ├── curl/git/wget
+    |     └── ALL_PROXY → router(:10800) → 智能路由
     |
-    ├── 公网 (baidu.com, github.com, ...)
-    |     |
-    |     └── curl/git/python → ALL_PROXY → 沙箱 HTTP 代理(:18080)
+    ├── nc/python/其他程序
+    |     └── LD_PRELOAD(proxychains) → router(:10800) → 智能路由
     |
-    └── 本地 (localhost, 127.0.0.1)
-          |
-          └── no_proxy → 直连
+    └── SSH
+          └── ~/.ssh/config ProxyCommand → EasyTier(:10888)（绕过 router）
+
+router(:10800) 内部决策：
+    目标 10.101.x.x  → 连接 EasyTier SOCKS5(:10888)
+    目标 公网         → 连接 沙箱 HTTP(:18080)（CONNECT 隧道）
+    目标 127.x.x.x    → 直连
 ```
 
 ## 注意事项
 
-- SSH 连接虚拟网段时，自动通过 `~/.ssh/config` 中的 `ProxyCommand` 直连 EasyTier（绕过 LD_PRELOAD，避免循环）
-- 公网访问使用 `ALL_PROXY` 环境变量，curl/wget/git 等工具原生支持
-- 部分 HTTP 代理不支持 `CONNECT` 到非标准端口，如遇问题可直接用 SOCKS5 显式代理
+- SSH 通过 `~/.ssh/config` 中的 `ProxyCommand` 直连 EasyTier(:10888)，绕过 router 和 proxychains（避免循环）
+- router 是 Python asyncio 实现，单进程处理所有连接
+- 沙箱 overlay 重启后 router 会丢失，需要重新 `source ./box-proxy/activate.sh`

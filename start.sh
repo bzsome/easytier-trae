@@ -145,14 +145,15 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 echo "===== 启动完成 ====="
 echo ""
-echo "代理通道："
-echo "  虚拟网段: LD_PRELOAD -> EasyTier SOCKS5(:10888)"
-echo "  公网:      HTTP_PROXY  -> 沙箱 HTTP 代理(:18080)"
-echo "  本地:      直连（no_proxy）"
+echo "智能路由代理（统一入口 :10800）："
+echo "  虚拟网段 (10.101.x.x) → router(:10800) → EasyTier SOCKS5(:10888)"
+echo "  公网                  → router(:10800) → 沙箱 HTTP 代理(:18080)"
+echo "  本地                  → 直连"
 echo ""
 echo "核心服务："
 echo "  peer-bridge:   curl http://localhost:18082/api/config"
 echo "  EasyTier:      ./easytier/easytier-linux-x86_64/easytier-cli peer"
+echo "  router:        python3 box-proxy/router.py --stop"
 echo ""
 
 if [[ "$WITH_SSH" == true ]]; then
@@ -161,9 +162,10 @@ if [[ "$WITH_SSH" == true ]]; then
     echo ""
 fi
 
-echo "虚拟网络访问："
-echo "  SSH:           ssh root@10.101.5.239"
-echo "  curl:          curl http://10.101.5.239:80"
+echo "激活后无需前缀，直接使用："
+echo "  curl http://10.101.5.239:80        # 自动走虚拟网段"
+echo "  ssh root@10.101.5.239              # 自动走虚拟网段"
+echo "  curl https://www.baidu.com         # 自动走公网"
 echo ""
 echo "注意：EasyTier 使用 --no-tun 模式，无虚拟网卡，ICMP ping 不可用。"
 echo "      请使用 TCP 工具（nc/curl/ssh）测试虚拟网络连通性。"
