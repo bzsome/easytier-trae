@@ -23,6 +23,10 @@
 /peer-bridge/gost.pid
 /peer-bridge/logs/
 
+# ===== box-proxy: 运行时文件 =====
+/box-proxy/router.pid
+/box-proxy/logs/
+
 # ===== easytier: 运行时文件 =====
 /easytier/logs/
 

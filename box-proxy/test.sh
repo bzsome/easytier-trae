@@ -7,15 +7,10 @@
 set -e
 cd "$(dirname "$0")/.."
 
-# 颜色输出
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-PASS="${GREEN}通过${NC}"
-FAIL="${RED}失败${NC}"
-WARN="${YELLOW}超时${NC}"
+# 纯文本输出（不使用颜色）
+PASS="通过"
+FAIL="失败"
+WARN="超时"
 
 TIMEOUT=10
 

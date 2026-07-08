@@ -64,10 +64,10 @@ Trae 云沙箱网络限制：
 ## 启动与停止
 
 ```bash
-# 一键启动（按顺序：peer-bridge → easytier → 激活代理 → 快速健康检查）
+# 一键启动（peer-bridge → easytier → 阶段一验证 → 激活代理 → 阶段二验证）
 bash start.sh
 
-# 跳过网络测试，更快启动
+# 只启动，不验证
 bash start.sh --no-test
 
 # 一键停止
@@ -83,25 +83,65 @@ EasyTier 使用 `--no-tun true` 模式（无 TUN 虚拟网卡），因此：
 
 ## 快速验证
 
-```bash
-# 一键启动
-bash start.sh
+验证分两个阶段，按顺序执行：
 
-# 激活代理（统一入口，自动路由）
+```
+阶段一（无代理环境）           阶段二（透明代理环境）
+  验证 gost/easytier 端口监听     验证 ALL_PROXY 自动路由
+  验证 gost API 功能            验证 LD_PRELOAD 透明代理
+  验证 EasyTier peer 列表        curl 无 --proxy 即可访问
+  显式 --proxy 测试每段链路
+          ↓
+    source activate.sh（设置 LD_PRELOAD + ALL_PROXY）
+```
+
+### 方式一：一键启动（推荐）
+
+```bash
+bash start.sh
+# 自动执行：启动 → 阶段一验证 → 激活代理 → 阶段二验证 → 输出汇总
+```
+
+### 方式二：独立验证脚本
+
+不需要 `source activate.sh`，可在任何时候运行：
+
+```bash
+# 完整两层验证（阶段二仅当 ALL_PROXY 已设置时执行）
+bash health-check.sh
+
+# 只验证基础设施（不依赖代理环境）
+bash health-check.sh --phase1
+
+# 完整验证 + 生成 Markdown 报告
+bash health-check.sh --report
+```
+
+### 方式三：手动验证（逐步排查）
+
+```bash
+# 1. 启动服务
+bash start.sh --no-test
+
+# 2. 阶段一：检查服务端口（无代理环境）
+ss -tlnp | grep -E ':(2280|10888|28080)'
+
+# 3. 阶段一：显式 --proxy 测试链路（不依赖 ALL_PROXY）
+curl --proxy socks5h://127.0.0.1:10888 -s http://10.101.5.239              # EasyTier 直连虚拟网段
+curl --proxy socks5h://127.0.0.1:28080 -s http://10.101.5.239              # router 路由虚拟网段
+curl --proxy http://127.0.0.1:18080 -s https://www.baidu.com -o /dev/null  # 沙箱代理公网
+
+# 4. 激活代理
 source ./box-proxy/activate.sh
 
-# 激活后无需任何前缀，直接使用：
-curl http://10.101.5.239:80              # 自动走虚拟网段
-curl https://www.baidu.com               # 自动走公网
+# 5. 阶段二：无 --proxy 验证透明代理（ALL_PROXY 自动路由）
+curl http://10.101.5.239:80           # 应自动走 router → EasyTier
+curl https://www.baidu.com             # 应自动走 router → 沙箱代理
+curl http://localhost:2280/api/config  # 应直连（不走代理）
 
-# 网络测试
-bash ./box-proxy/test.sh
-
-# 桥接器状态
-curl http://localhost:2280/api/config
-
-# EasyTier peer 列表
-./easytier/easytier-linux-x86_64/easytier-cli peer
+# 6. 其他常用命令
+./easytier/easytier-linux-x86_64/easytier-cli peer   # peer 列表
+bash ./box-proxy/test.sh                                 # 详细网络测试
 ```
 
 ## 依赖版本
