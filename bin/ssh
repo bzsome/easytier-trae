@@ -1,0 +1,5 @@
+#!/bin/bash
+# SSH 包装脚本：自动排除 LD_PRELOAD 避免 proxychains 干扰
+# SSH 通过 ~/.ssh/config 中的 ProxyCommand 直连 EasyTier SOCKS5
+# 注意：使用 /usr/bin/ssh 绝对路径，避免 PATH 中自身导致无限递归
+exec env -u LD_PRELOAD /usr/bin/ssh "$@"

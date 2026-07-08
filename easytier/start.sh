@@ -40,6 +40,7 @@ mkdir -p logs
 nohup "$ET_BIN" \
   --config-file "$CONFIG" \
   --no-tun true \
+  --socks5 10888 \
   --console-log-level info \
   > logs/easytier.log 2>&1 &
 

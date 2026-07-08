@@ -96,6 +96,8 @@ curl http://localhost:8080/system
 
 - [网络环境分析](./docs/网络环境分析.md) — 网络限制、预装服务、开发影响
 - [SSH 服务配置](./docs/SSH服务配置.md) — SSH 安装、root 登录、密码设置
+- [虚拟网络探索结果](./docs/虚拟网络探索结果.md) — EasyTier `bzchao` 网络节点详情、探索方法、测试记录
+- [代理使用说明](./docs/代理使用说明.md) — SOCKS5 代理、端口转发、LD_PRELOAD 全局代理的使用方式
 - [easytier README](./easytier/README.md) — 配置说明、成功标志、已知限制、故障排查
 - [peer-bridge README](./peer-bridge/README.md) — gost 配置和使用说明
 - [system-api README](./system-api/README.md) — API 接口说明

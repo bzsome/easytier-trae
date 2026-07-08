@@ -1,26 +1,59 @@
-# EasyTier 本地 TCP 桥接配置（基于 gost v3）
+# EasyTier 本地 TCP 桥接配置 + 全局智能路由代理（基于 gost v3）
 #
-# 原理：每个 service 在本地监听一个端口，通过沙箱 HTTP 代理(127.0.0.1:18080)
-# 的 CONNECT 隧道转发到远程 EasyTier peer。
+# 架构：
+#   脚本 --ALL_PROXY=socks5://127.0.0.1:1080--> gost(:1080 SOCKS5) --直连--> EasyTier SOCKS5(:10888)
+#   脚本 --HTTP_PROXY=http://127.0.0.1:1080--> gost(:1080 HTTP)  --直连--> EasyTier SOCKS5(:10888)
+#   easytier-core --11001~11008--> gost(bridge) --> 沙箱HTTP代理(:18080) --> 远程peer
 #
-# easytier-core 连接 0.0.0.0:110xx -> gost 转发 -> 沙箱 HTTP 代理 -> 远程 peer
+# 使用方式（二选一）：
+#   方式 A（推荐）：ALL_PROXY=socks5://127.0.0.1:1080 + no_proxy=10.70.0.0/12,127.0.0.1
+#   方式 B（shell 激活）：source /workspace/easytier-trae/activate-proxy.sh
+#
+# gost :1080 不做任何路由/分流，纯粹作为 SOCKS5/HTTP 双协议入口，
+# 把所有流量透传给 EasyTier SOCKS5(:10888)。由客户端的 no_proxy 控制哪些直连。
 
-# 转发链：所有出站流量先走沙箱 HTTP 代理
+# ============ 转发链 ============
+
+# 转发链：透传到 EasyTier SOCKS5 代理
 chains:
+- name: easytier-socks5
+  hops:
+  - name: hop-0
+    nodes:
+    - name: socks5
+      addr: 127.0.0.1:10888
+      connector:
+        type: socks5
+      dialer:
+        type: tcp
+
+# 转发链：沙箱 HTTP 代理（用于 EasyTier peer 桥接）
 - name: sandbox-proxy
   hops:
   - name: hop-0
     nodes:
     - name: proxy
-      addr: 127.0.0.1:18080        # 沙箱 HTTP 代理
+      addr: 127.0.0.1:18080
       connector:
-        type: http                  # 通过 HTTP CONNECT 建立隧道
+        type: http
       dialer:
         type: tcp
 
-# 桥接服务：每个本地端口对应一个远程 peer
+# ============ 服务 ============
+
 services:
-# === TCP peer 桥接 ===
+
+# === 全局代理入口：SOCKS5 + HTTP 双协议 ===
+# 所有流量透明转发到 EasyTier SOCKS5，由客户端 no_proxy 控制分流
+- name: smart-proxy
+  addr: ":1080"
+  handler:
+    type: auto                  # 自动识别 SOCKS5/HTTP 协议
+    chain: easytier-socks5
+  listener:
+    type: tcp
+
+# === TCP peer 桥接（原有功能）===
 - name: bridge-11001-aliyun-gz
   addr: :11001
   handler:
@@ -93,7 +126,7 @@ services:
     - name: peer-bzchao-tcp
       addr: et.bzchao.com:11010
 
-# === WS peer 桥接（WS 基于 TCP，透明转发字节流）===
+# === WS peer 桥接 ===
 - name: bridge-11008-bzchao-ws
   addr: :11008
   handler:
@@ -106,8 +139,7 @@ services:
     - name: peer-bzchao-ws
       addr: et.bzchao.com:11011
 
-# 管理 API：状态查询 / 健康检查
-# 注意：沙箱可能已占用 18081，改用 18082
+# ============ 管理 API ============
 api:
   addr: :18082
   pathPrefix: /api

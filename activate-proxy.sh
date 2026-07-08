@@ -1,0 +1,78 @@
+#!/bin/bash
+# EasyTier 全局代理激活脚本
+# 用法: source /workspace/easytier-trae/activate-proxy.sh
+#
+# 架构：
+#   Python/nc/curl/任意程序 --LD_PRELOAD(proxychains)--> EasyTier SOCKS5(:10888) --> 虚拟网络
+#   SSH                   --ssh config ProxyCommand--> EasyTier SOCKS5(:10888) --> 虚拟网络
+#   本地/沙箱             --proxychains localnet 排除--> 直连
+#
+# source 后，当前 shell 中所有程序无需任何配置即可访问虚拟网络。
+# SSH 使用自定义包装脚本自动排除 LD_PRELOAD（避免劫持 ProxyCommand）。
+
+# 脚本目录：硬编码路径（确保 source 时正确解析）
+SCRIPT_DIR="/workspace/easytier-trae"
+GOST_ADDR="127.0.0.1:1080"
+ET_SOCKS5="127.0.0.1:10888"
+PROXYCHAINS_SO="/usr/lib/x86_64-linux-gnu/libproxychains.so.4"
+
+# ====== SSH 包装脚本（排除 LD_PRELOAD）======
+# SSH 通过 ssh config 的 ProxyCommand(nc) 直连 EasyTier SOCKS5
+# LD_PRELOAD 会劫持 nc 的 connect()，导致 ProxyCommand 连接失败
+# 因此 SSH 必须排除 LD_PRELOAD
+export PATH="${SCRIPT_DIR}/bin:${PATH}"
+
+# ====== 核心：LD_PRELOAD 透明代理 ======
+if [ -f "$PROXYCHAINS_SO" ]; then
+    case ":$LD_PRELOAD:" in
+        *":$PROXYCHAINS_SO:"*) ;;
+        *) export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}$PROXYCHAINS_SO" ;;
+    esac
+fi
+
+# ====== 不设置 HTTP_PROXY/ALL_PROXY ======
+# 避免 LD_PRELOAD 与程序内置代理逻辑冲突
+unset ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy 2>/dev/null
+
+# ====== no_proxy 排除 ======
+export NO_PROXY="localhost,127.0.0.1,::1,10.70.0.0/12,10.64.0.0/12,169.254.0.0/16"
+export no_proxy="${NO_PROXY}"
+
+# ====== SSH 配置 ======
+SSH_CONFIG="${HOME}/.ssh/config"
+mkdir -p "${HOME}/.ssh" && chmod 700 "${HOME}/.ssh"
+if ! grep -q "# === EasyTier Auto-Config ===" "$SSH_CONFIG" 2>/dev/null; then
+    cat >> "$SSH_CONFIG" <<'EOF'
+
+# === EasyTier Auto-Config ===
+Host 10.101.*
+    ProxyCommand env -u LD_PRELOAD nc -X 5 -x 127.0.0.1:10888 %h %p
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    ServerAliveInterval 30
+    ServerAliveCountMax 3
+# === End EasyTier Config ===
+EOF
+    chmod 600 "$SSH_CONFIG"
+fi
+
+# ====== Git 代理 ======
+git config --global http.proxy "socks5://${GOST_ADDR}" 2>/dev/null
+git config --global https.proxy "socks5://${GOST_ADDR}" 2>/dev/null
+
+echo "EasyTier 全局代理已激活"
+echo ""
+echo "  LD_PRELOAD  = proxychains -> EasyTier SOCKS5(:10888)"
+echo "  PATH        = ${SCRIPT_DIR}/bin (ssh 包装脚本)"
+echo "  ssh config  = 10.101.* -> ProxyCommand -> EasyTier"
+echo ""
+echo "  无需任何前缀:"
+echo "    ssh root@10.101.5.239       # 自动通过 ssh config"
+echo "    curl http://10.101.5.239:9090  # 自动通过 LD_PRELOAD"
+echo "    python3 your_script.py         # 自动通过 LD_PRELOAD"
+echo "    nc -zv 10.101.5.50 22          # 自动通过 LD_PRELOAD"
+echo ""
+echo "  curl 显式代理:"
+echo "    curl --proxy socks5h://127.0.0.1:1080 URL"
+echo ""
+echo "  取消: unset LD_PRELOAD; export PATH=\$(echo \$PATH | sed \"s|${SCRIPT_DIR}/bin:||\")"

@@ -1,0 +1,4 @@
+#!/bin/bash
+# sshpass 包装脚本：排除 LD_PRELOAD 避免 proxychains 干扰
+# 使用 /usr/bin/sshpass 绝对路径，避免 PATH 中自身导致无限递归
+exec env -u LD_PRELOAD /usr/bin/sshpass "$@"
