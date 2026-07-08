@@ -77,8 +77,8 @@ bash stop.sh
 ## 重要说明
 
 EasyTier 使用 `--no-tun true` 模式（无 TUN 虚拟网卡），因此：
-- **ICMP ping 不可用**，虚拟网络 IP 之间无法互相 ping
-- 请使用 **TCP 工具**（nc、curl）测试连通性
+- **ICMP ping 和无代理直连均不可用**
+- 请使用 **curl 通过 SOCKS5 代理或 router** 测试连通性
 - 本机虚拟 IP 由 DHCP 自动分配（通常为 `10.101.5.x`）
 
 ## 快速验证
@@ -93,7 +93,6 @@ source ./box-proxy/activate.sh
 # 激活后无需任何前缀，直接使用：
 curl http://10.101.5.239:80              # 自动走虚拟网段
 curl https://www.baidu.com               # 自动走公网
-nc -zv 10.101.5.239 22                   # 自动走虚拟网段
 
 # 网络测试
 bash ./box-proxy/test.sh

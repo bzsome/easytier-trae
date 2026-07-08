@@ -81,13 +81,13 @@ if [[ "$TEST_NETWORK" == true ]]; then
         echo "  EasyTier SOCKS5 (localhost:10888): 异常"
     fi
 
-    # 虚拟网络 TCP 连通性快速测试（仅测试一个节点，最多 5 秒）
+    # 虚拟网络连通性测试（通过 SOCKS5 代理，no-tun 模式下无代理直连不可用）
     echo ""
-    echo "--- 虚拟网络连通性（TCP 10.101.5.239:22）---"
-    if nc -zv -w 5 10.101.5.239 22 >/dev/null 2>&1; then
-        echo "  10.101.5.239:22 连通"
+    echo "--- 虚拟网络连通性（SOCKS5 → 10.101.5.239:80）---"
+    if curl --proxy socks5h://127.0.0.1:10888 -s --connect-timeout 5 -o /dev/null -w "%{http_code}" http://10.101.5.239 2>/dev/null | grep -q "200"; then
+        echo "  10.101.5.239:80 连通（通过 EasyTier SOCKS5）"
     else
-        echo "  10.101.5.239:22 不可达（可能 relay 尚未建立，稍后重试）"
+        echo "  10.101.5.239:80 不可达（可能 relay 尚未建立，稍后重试）"
     fi
     echo ""
 fi
@@ -110,8 +110,8 @@ echo "激活后无需前缀，直接使用："
 echo "  curl http://10.101.5.239:80        # 自动走虚拟网段"
 echo "  curl https://www.baidu.com         # 自动走公网"
 echo ""
-echo "注意：EasyTier 使用 --no-tun 模式，无虚拟网卡，ICMP ping 不可用。"
-echo "      请使用 TCP 工具（nc/curl）测试虚拟网络连通性。"
+echo "注意：EasyTier 使用 --no-tun 模式，无虚拟网卡，ICMP ping 和无代理直连均不可用。"
+echo "      请使用 curl 通过 SOCKS5 代理(:10888) 或 router(:28080) 测试虚拟网络连通性。"
 echo ""
 echo "代理已激活（当前 shell）"
 echo "新终端执行:    source ${SCRIPT_DIR}/box-proxy/activate.sh"

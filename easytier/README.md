@@ -47,8 +47,7 @@ bash easytier/start.sh
 # 查看本节点信息
 ./easytier-linux-x86_64/easytier-cli node
 
-# TCP 连通性测试（替代 ping，因为 --no-tun 模式无虚拟网卡）
-nc -zv -w 5 10.101.5.239 22
+# TCP 连通性测试（通过 SOCKS5 代理，--no-tun 模式下无代理直连不可用）
 curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80
 ```
 
@@ -100,7 +99,7 @@ uri = "tcp://0.0.0.0:11001"   # 通过 gost 桥接到远程 peer
 HTTP CONNECT 只支持 TCP，沙箱 UDP 出站也被完全封锁。UDP peer 会持续报错但不影响 TCP/WS peer。
 
 ### 无 TUN 设备
-`--no-tun true` 模式下无 TUN 网卡，本节点无法直接 ping 其他节点的虚拟 IP。其他节点也无法主动访问本节点（需通过应用层转发）。
+`--no-tun true` 模式下无 TUN 网卡，ICMP ping 和无代理直连均不可用。请通过 SOCKS5 代理（:10888）或 router（:28080）使用 TCP 工具（curl）测试连通性。
 
 ### 虚拟 IP 需唯一
 不同电脑用不同的 `ipv4` 值，避免冲突。开启 DHCP 时由网络自动分配，无需手动指定。

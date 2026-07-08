@@ -35,14 +35,13 @@ source ./box-proxy/activate.sh
 2. 配置 `proxychains` 只走 `router(:28080)`
 3. 设置 `ALL_PROXY=socks5h://127.0.0.1:28080`
 
-激活后无需任何前缀即可使用 curl/wget/nc 等工具：
+激活后无需任何前缀即可使用 curl/wget 等工具：
 
 ```bash
 curl http://10.101.5.239:80          # 自动走虚拟网段
 curl https://www.baidu.com           # 自动走公网
 wget https://example.com             # 自动走公网
 python3 your_script.py               # socket 自动路由
-nc -zv 10.101.5.239 22               # 自动走虚拟网段
 ```
 
 > git 需要单独配置代理，参见下方 "各程序如何使用 router → git" 章节。
@@ -54,8 +53,8 @@ bash box-proxy/test.sh
 ```
 
 检测内容：
-- **公网**：baidu.com、qq.com
-- **虚拟网段**：10.101.5.239:22 和 :80
+- **公网**：baidu.com、qq.com（通过 HTTP 代理 :18080）
+- **虚拟网段**：10.101.5.239:80（通过 EasyTier SOCKS5 :10888 和 router :28080）
 
 ### 停止 router
 
@@ -104,12 +103,11 @@ git clone https://github.com/user/repo.git
 通过 `LD_PRELOAD=libproxychains.so.4` 透明代理，激活后无需额外配置：
 
 ```bash
-# TCP 端口探测
-nc -zv 10.101.5.239 22
-
 # Python socket 程序自动路由
 python3 your_script.py
 ```
+
+> 注意：`nc` 在 `--no-tun` 模式下无代理直连不可用，请使用 curl 通过代理链路测试连通性。
 
 ### SSH（虚拟网段）
 

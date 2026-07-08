@@ -1,6 +1,7 @@
 #!/bin/bash
 # 网络连通性测试脚本
 # 检测两类代理是否正常：公网（HTTP 代理）+ 虚拟网段（EasyTier）
+# 所有测试均通过项目实现的代理链路进行，不测试无代理直连（no-tun 模式下不可用）
 # 用法: bash box-proxy/test.sh
 
 set -e
@@ -21,7 +22,7 @@ TIMEOUT=10
 print_result() {
     local name="$1"
     local result="$2"
-    printf "  %-24s %s\n" "$name" "$result"
+    printf "  %-36s %s\n" "$name" "$result"
 }
 
 echo "===== 网络连通性测试 ====="
@@ -51,16 +52,21 @@ echo ""
 # ---------- 虚拟网络测试（通过 EasyTier SOCKS5 :10888） ----------
 echo "--- 虚拟网段（EasyTier SOCKS5: 127.0.0.1:10888）---"
 
-if nc -zv -w 5 10.101.5.239 22 >/dev/null 2>&1; then
-    print_result "10.101.5.239:22" "$PASS"
+# 注意：EasyTier 使用 --no-tun 模式，ICMP ping 和无代理直连均不可用
+# 必须通过 SOCKS5 代理访问虚拟网段
+
+# curl HTTP 测试（通过 SOCKS5 代理）
+if curl --proxy socks5h://127.0.0.1:10888 -s --connect-timeout 5 -o /dev/null -w "%{http_code}" http://10.101.5.239 2>/dev/null | grep -q "200"; then
+    print_result "10.101.5.239:80 (SOCKS5)" "$PASS"
 else
-    print_result "10.101.5.239:22" "$WARN"
+    print_result "10.101.5.239:80 (SOCKS5)" "$WARN"
 fi
 
-if curl --proxy socks5h://127.0.0.1:10888 -s --connect-timeout 5 -o /dev/null -w "%{http_code}" http://10.101.5.239 2>/dev/null | grep -q "200"; then
-    print_result "10.101.5.239:80" "$PASS"
+# curl HTTP 测试（通过 router :28080 统一入口自动路由）
+if curl --proxy socks5h://127.0.0.1:28080 -s --connect-timeout 5 -o /dev/null -w "%{http_code}" http://10.101.5.239 2>/dev/null | grep -q "200"; then
+    print_result "10.101.5.239:80 (router)" "$PASS"
 else
-    print_result "10.101.5.239:80" "$WARN"
+    print_result "10.101.5.239:80 (router)" "$WARN"
 fi
 
 echo ""
