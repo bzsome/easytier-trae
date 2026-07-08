@@ -1,12 +1,12 @@
 # box-proxy
 
-代理模块，提供统一入口 `:10800`，根据目标地址自动路由到虚拟网段或公网。
+代理模块，提供统一入口 `:28080`，根据目标地址自动路由到虚拟网段或公网。
 
 ## 文件
 
 ```
 box-proxy/
-├── router.py         # SOCKS5 智能路由代理（监听 :10800）
+├── router.py         # SOCKS5 智能路由代理（监听 :28080）
 ├── activate.sh       # 代理激活脚本（启动 router + 配置环境）
 ├── test.sh           # 网络连通性测试（国内 + 虚拟网络）
 └── README.md
@@ -14,12 +14,12 @@ box-proxy/
 
 ## 智能路由
 
-`router(:10800)` 接收所有 SOCKS5 连接请求，根据目标地址自动选择上游：
+`router(:28080)` 接收所有 SOCKS5 连接请求，根据目标地址自动选择上游：
 
 | 目标 | 路由 | 上游 |
 |------|------|------|
-| `10.101.0.0/16` | router(:10800) → EasyTier(:10888) | EasyTier 虚拟网络 |
-| 公网域名/IP | router(:10800) → 沙箱 HTTP(:18080) | 沙箱 HTTP 代理 |
+| `10.101.0.0/16` | router(:28080) → EasyTier(:10888) | EasyTier 虚拟网络 |
+| 公网域名/IP | router(:28080) → 沙箱 HTTP(:18080) | 沙箱 HTTP 代理 |
 | `127.0.0.0/8`, `::1` | router → 直连 | 本地 |
 
 ## 使用
@@ -31,9 +31,9 @@ source ./box-proxy/activate.sh
 ```
 
 激活后自动完成：
-1. 启动 `router.py`（如果未运行），监听 `:10800`
-2. 配置 `proxychains` 只走 `router(:10800)`
-3. 设置 `ALL_PROXY=socks5://127.0.0.1:10800`
+1. 启动 `router.py`（如果未运行），监听 `:28080`
+2. 配置 `proxychains` 只走 `router(:28080)`
+3. 设置 `ALL_PROXY=socks5://127.0.0.1:28080`
 4. 配置 SSH config（虚拟网段直连 EasyTier `:10888`，绕过 router）
 
 ### 使用示例
@@ -77,15 +77,15 @@ unset LD_PRELOAD ALL_PROXY HTTP_PROXY HTTPS_PROXY
 用户命令
     |
     ├── curl/git/wget
-    |     └── ALL_PROXY → router(:10800) → 智能路由
+    |     └── ALL_PROXY → router(:28080) → 智能路由
     |
     ├── nc/python/其他程序
-    |     └── LD_PRELOAD(proxychains) → router(:10800) → 智能路由
+    |     └── LD_PRELOAD(proxychains) → router(:28080) → 智能路由
     |
     └── SSH
           └── ~/.ssh/config ProxyCommand → EasyTier(:10888)（绕过 router）
 
-router(:10800) 内部决策：
+router(:28080) 内部决策：
     目标 10.101.x.x  → 连接 EasyTier SOCKS5(:10888)
     目标 公网         → 连接 沙箱 HTTP(:18080)（CONNECT 隧道）
     目标 127.x.x.x    → 直连

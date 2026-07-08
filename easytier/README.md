@@ -117,7 +117,7 @@ HTTP CONNECT 只支持 TCP，沙箱 UDP 出站也被完全封锁。UDP peer 会�
 **解决**：
 ```bash
 # 确认 gost 进程在运行
-curl http://localhost:18082/api/config
+curl http://localhost:2280/api/config
 # 确认端口未被占用
 ss -tlnp | grep 11001
 ```

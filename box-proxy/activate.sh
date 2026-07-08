@@ -2,15 +2,15 @@
 # 代理激活脚本
 # 用法: source ./box-proxy/activate.sh（在项目根目录执行）
 #
-# 架构（统一入口 :10800，自动路由）：
-#   所有程序 → router(:10800) → 自动选择：
+# 架构（统一入口 :28080，自动路由）：
+#   所有程序 → router(:28080) → 自动选择：
 #     虚拟网段 (10.101.x.x) → EasyTier SOCKS5(:10888)
 #     公网                  → 沙箱 HTTP 代理(:18080)
 #     本地                  → 直连
 #
 # 实现方式：
-#   curl/git/wget          → ALL_PROXY(socks5://:10800) → router
-#   nc/python/其他程序     → LD_PRELOAD(proxychains) → router(:10800)
+#   curl/git/wget          → ALL_PROXY(socks5://:28080) → router
+#   nc/python/其他程序     → LD_PRELOAD(proxychains) → router(:28080)
 #   SSH                    → ssh config ProxyCommand → EasyTier(:10888)（绕过 proxychains）
 
 # 脚本目录
@@ -44,12 +44,12 @@ else
     sleep 1
 fi
 
-if ! ss -tlnp 2>/dev/null | grep -q ":10800"; then
-    echo "[activate] 错误: router 启动失败，:10800 未监听"
+if ! ss -tlnp 2>/dev/null | grep -q ":28080"; then
+    echo "[activate] 错误: router 启动失败，:28080 未监听"
     return 1
 fi
 
-# ====== proxychains 配置（只走路由代理 :10800）======
+# ====== proxychains 配置（只走路由代理 :28080）======
 cat > /etc/proxychains4.conf <<'EOF'
 strict_chain
 proxy_dns
@@ -60,13 +60,13 @@ localnet 127.0.0.0/255.0.0.0
 localnet ::1/128
 
 [ProxyList]
-socks5 127.0.0.1 10800
+socks5 127.0.0.1 28080
 EOF
 
 # ====== SSH 包装脚本（排除 LD_PRELOAD）======
 export PATH="${PROJECT_DIR}/bin:${PATH}"
 
-# ====== LD_PRELOAD 透明代理（所有程序 → router :10800）======
+# ====== LD_PRELOAD 透明代理（所有程序 → router :28080）======
 if [ -f "$PROXYCHAINS_SO" ]; then
     case ":$LD_PRELOAD:" in
         *":$PROXYCHAINS_SO:") ;;
@@ -75,11 +75,11 @@ if [ -f "$PROXYCHAINS_SO" ]; then
 fi
 
 # ====== 显式代理（curl/git 等优先使用，绕过 proxychains）======
-export ALL_PROXY="socks5://127.0.0.1:10800"
-export HTTP_PROXY="socks5://127.0.0.1:10800"
-export HTTPS_PROXY="socks5://127.0.0.1:10800"
-export http_proxy="socks5://127.0.0.1:10800"
-export https_proxy="socks5://127.0.0.1:10800"
+export ALL_PROXY="socks5://127.0.0.1:28080"
+export HTTP_PROXY="socks5://127.0.0.1:28080"
+export HTTPS_PROXY="socks5://127.0.0.1:28080"
+export http_proxy="socks5://127.0.0.1:28080"
+export https_proxy="socks5://127.0.0.1:28080"
 
 # ====== no_proxy：只排除本地地址 ======
 export NO_PROXY="localhost,127.0.0.1,::1"
@@ -104,19 +104,19 @@ EOF
 fi
 
 # ====== Git 代理 ======
-git config --global http.proxy "socks5://127.0.0.1:10800" 2>/dev/null
-git config --global https.proxy "socks5://127.0.0.1:10800" 2>/dev/null
+git config --global http.proxy "socks5://127.0.0.1:28080" 2>/dev/null
+git config --global https.proxy "socks5://127.0.0.1:28080" 2>/dev/null
 
-echo "代理已激活（统一入口 :10800）"
+echo "代理已激活（统一入口 :28080）"
 echo ""
-echo "  router(:10800) 智能路由："
+echo "  router(:28080) 智能路由："
 echo "    虚拟网段 (10.101.x.x) → EasyTier SOCKS5(:10888)"
 echo "    公网                  → 沙箱 HTTP 代理(:18080)"
 echo "    本地                  → 直连"
 echo ""
 echo "  流量路径："
-echo "    curl/git/wget    → ALL_PROXY → router(:10800) → 自动路由"
-echo "    nc/python/其他   → LD_PRELOAD(proxychains) → router(:10800) → 自动路由"
+echo "    curl/git/wget    → ALL_PROXY → router(:28080) → 自动路由"
+echo "    nc/python/其他   → LD_PRELOAD(proxychains) → router(:28080) → 自动路由"
 echo "    SSH              → ssh config → EasyTier(:10888)（直连，绕过 router）"
 echo ""
 echo "  无需任何前缀，直接使用："

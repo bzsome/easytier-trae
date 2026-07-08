@@ -45,7 +45,7 @@ gost 已启动
   pid: 12345
   配置: ./peer-bridge/gost.yaml
   日志: ./peer-bridge/logs/gost.log
-  管理 API: http://localhost:18082/api
+  管理 API: http://localhost:2280/api
   桥接端口: 11001-11008
 ```
 
@@ -66,7 +66,7 @@ tail -f logs/gost.log
 修改 `gost.yaml` 后，无需重启进程：
 
 ```bash
-curl -X POST http://localhost:18082/api/config/reload
+curl -X POST http://localhost:2280/api/config/reload
 ```
 
 或发送 HUP 信号：
@@ -77,14 +77,14 @@ kill -HUP $(cat gost.pid)
 
 ## 管理 API
 
-gost 内置 REST API（默认 `:18082`），可查询运行状态：
+gost 内置 REST API（默认 `:2280`），可查询运行状态：
 
 ```bash
 # 配置和运行状态（包含每个 service 的 state/events）
-curl http://localhost:18082/api/config
+curl http://localhost:2280/api/config
 
 # 热重载配置（修改 gost.yaml 后执行）
-curl -X POST http://localhost:18082/api/config/reload
+curl -X POST http://localhost:2280/api/config/reload
 ```
 
 ## 配置说明
@@ -118,7 +118,7 @@ services:
       addr: peer.example.com:11010  # 远程 peer
 
 api:
-  addr: :18082                 # 管理 API 端口
+  addr: :2280                 # 管理 API 端口
   pathPrefix: /api
 ```
 

@@ -49,6 +49,6 @@ services:
 
 # 管理 API
 api:
-  addr: :18082                      # 管理 API 端口
+  addr: :2280                      # 管理 API 端口
   pathPrefix: /api
   accesslog: false

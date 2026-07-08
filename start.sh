@@ -102,10 +102,10 @@ if [[ "$TEST_NETWORK" == true ]]; then
 
     # 4.2 本地服务状态检查
     echo "--- 4.2 本地服务状态 ---"
-    if curl -s --connect-timeout 2 "http://localhost:18082/api/config" >/dev/null 2>&1; then
-        echo "  gost API (localhost:18082): 正常"
+    if curl -s --connect-timeout 2 "http://localhost:2280/api/config" >/dev/null 2>&1; then
+        echo "  gost API (localhost:2280): 正常"
     else
-        echo "  gost API (localhost:18082): 异常"
+        echo "  gost API (localhost:2280): 异常"
     fi
 
     if ss -tlnp 2>/dev/null | grep -q ":10888"; then
@@ -145,13 +145,13 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 echo "===== 启动完成 ====="
 echo ""
-echo "智能路由代理（统一入口 :10800）："
-echo "  虚拟网段 (10.101.x.x) → router(:10800) → EasyTier SOCKS5(:10888)"
-echo "  公网                  → router(:10800) → 沙箱 HTTP 代理(:18080)"
+echo "智能路由代理（统一入口 :28080）："
+echo "  虚拟网段 (10.101.x.x) → router(:28080) → EasyTier SOCKS5(:10888)"
+echo "  公网                  → router(:28080) → 沙箱 HTTP 代理(:18080)"
 echo "  本地                  → 直连"
 echo ""
 echo "核心服务："
-echo "  peer-bridge:   curl http://localhost:18082/api/config"
+echo "  peer-bridge:   curl http://localhost:2280/api/config"
 echo "  EasyTier:      ./easytier/easytier-linux-x86_64/easytier-cli peer"
 echo "  router:        python3 box-proxy/router.py --stop"
 echo ""

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 SOCKS5 智能路由代理
-监听 :10800，根据目标地址自动选择上游：
+监听 :28080，根据目标地址自动选择上游：
   - 虚拟网段 10.101.0.0/16  → EasyTier SOCKS5 (:10888)
   - 本地 127.0.0.0/8, ::1   → 直连
   - 其他                    → 沙箱 HTTP 代理 (:18080)
@@ -251,8 +251,8 @@ async def _handle_client(client_reader: asyncio.StreamReader, client_writer: asy
 
 
 async def _start_server():
-    server = await asyncio.start_server(_handle_client, "127.0.0.1", 10800)
-    print(f"[router] SOCKS5 router listening on 127.0.0.1:10800")
+    server = await asyncio.start_server(_handle_client, "127.0.0.1", 28080)
+    print(f"[router] SOCKS5 router listening on 127.0.0.1:28080")
     print(f"[router]   virtual -> {UPSTREAM_SOCKS5} (EasyTier)")
     print(f"[router]   public  -> {UPSTREAM_HTTP} (sandbox HTTP)")
     print(f"[router]   local   -> direct")

@@ -117,6 +117,6 @@ services:
 
 # ============ 管理 API ============
 api:
-  addr: :18082
+  addr: :2280
   pathPrefix: /api
   accesslog: false
