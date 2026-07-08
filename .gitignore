@@ -37,6 +37,7 @@
 *.exe~
 *.dll
 *.so
+!bin/libproxychains4.so
 *.dylib
 /system-api/system-api
 /system-api/test-server

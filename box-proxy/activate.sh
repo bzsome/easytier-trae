@@ -20,15 +20,23 @@ PROXYCHAINS_SO="/usr/lib/x86_64-linux-gnu/libproxychains.so.4"
 ROUTER_PY="${SCRIPT_DIR}/router.py"
 
 # ====== 确保 proxychains 已安装 ======
+# 优先从项目 bin/ 目录安装，其次 apt-get
 if [ ! -f "$PROXYCHAINS_SO" ]; then
-    echo "[activate] proxychains4 未安装，正在安装..."
-    apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq proxychains4 >/dev/null 2>&1
-    if [ ! -f "$PROXYCHAINS_SO" ]; then
-        echo "[activate] 错误: 无法安装 proxychains4"
-        return 1
+    LOCAL_SO="${PROJECT_DIR}/bin/libproxychains4.so"
+    if [ -f "$LOCAL_SO" ]; then
+        echo "[activate] 从 bin/ 目录安装 proxychains4..."
+        cp "$LOCAL_SO" "$PROXYCHAINS_SO"
     fi
-    echo "[activate] proxychains4 安装完成"
 fi
+if [ ! -f "$PROXYCHAINS_SO" ]; then
+    echo "[activate] proxychains4 未安装，正在通过 apt-get 安装..."
+    apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq proxychains4 >/dev/null 2>&1
+fi
+if [ ! -f "$PROXYCHAINS_SO" ]; then
+    echo "[activate] 错误: 无法安装 proxychains4（bin/ 和 apt-get 均不可用）"
+    return 1
+fi
+echo "[activate] proxychains4 已就绪"
 
 # ====== 临时释放 LD_PRELOAD，避免 ss/cat 等工具被 proxychains 干扰 ======
 _ACTIVATE_OLD_LD_PRELOAD="$LD_PRELOAD"
