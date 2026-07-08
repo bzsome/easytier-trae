@@ -16,6 +16,33 @@ GOST_ADDR="127.0.0.1:1080"
 ET_SOCKS5="127.0.0.1:10888"
 PROXYCHAINS_SO="/usr/lib/x86_64-linux-gnu/libproxychains.so.4"
 
+# ====== 确保 proxychains 已安装（沙箱 overlay 重启后可能丢失）======
+if [ ! -f "$PROXYCHAINS_SO" ]; then
+    echo "[activate-proxy] proxychains4 未安装，正在安装..."
+    apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq proxychains4 >/dev/null 2>&1
+    if [ ! -f "$PROXYCHAINS_SO" ]; then
+        echo "[activate-proxy] 错误: 无法安装 proxychains4，全局代理不可用"
+        return 1
+    fi
+    echo "[activate-proxy] proxychains4 安装完成"
+fi
+
+# ====== 确保 proxychains 配置文件存在（overlay 重启后 /etc 会丢失）======
+if [ ! -f /etc/proxychains4.conf ] || ! grep -q "127.0.0.1 10888" /etc/proxychains4.conf 2>/dev/null; then
+    cat > /etc/proxychains4.conf <<'EOF'
+strict_chain
+proxy_dns
+remote_dns_subnet 224
+tcp_read_time_out 15000
+tcp_connect_time_out 8000
+localnet 127.0.0.0/255.0.0.0
+localnet ::1/128
+
+[ProxyList]
+socks5 127.0.0.1 10888
+EOF
+fi
+
 # ====== SSH 包装脚本（排除 LD_PRELOAD）======
 # SSH 通过 ssh config 的 ProxyCommand(nc) 直连 EasyTier SOCKS5
 # LD_PRELOAD 会劫持 nc 的 connect()，导致 ProxyCommand 连接失败
@@ -25,7 +52,7 @@ export PATH="${SCRIPT_DIR}/bin:${PATH}"
 # ====== 核心：LD_PRELOAD 透明代理 ======
 if [ -f "$PROXYCHAINS_SO" ]; then
     case ":$LD_PRELOAD:" in
-        *":$PROXYCHAINS_SO:"*) ;;
+        *":$PROXYCHAINS_SO:") ;;
         *) export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}$PROXYCHAINS_SO" ;;
     esac
 fi
