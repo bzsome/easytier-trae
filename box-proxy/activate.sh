@@ -9,7 +9,7 @@
 #     本地                  → 直连
 #
 # 实现方式：
-#   curl/git/wget          → ALL_PROXY(socks5://:28080) → router
+#   curl/git/wget          → ALL_PROXY(socks5h://:28080) → router
 #   nc/python/其他程序     → LD_PRELOAD(proxychains) → router(:28080)
 #   SSH                    → ssh config ProxyCommand → EasyTier(:10888)（绕过 proxychains）
 
@@ -30,6 +30,10 @@ if [ ! -f "$PROXYCHAINS_SO" ]; then
     echo "[activate] proxychains4 安装完成"
 fi
 
+# ====== 临时释放 LD_PRELOAD，避免 ss/cat 等工具被 proxychains 干扰 ======
+_ACTIVATE_OLD_LD_PRELOAD="$LD_PRELOAD"
+export LD_PRELOAD=""
+
 # ====== 启动 router（如果未运行）======
 if [ -f "${SCRIPT_DIR}/router.pid" ]; then
     ROUTER_PID=$(cat "${SCRIPT_DIR}/router.pid" 2>/dev/null)
@@ -45,45 +49,43 @@ else
 fi
 
 if ! ss -tlnp 2>/dev/null | grep -q ":28080"; then
+    export LD_PRELOAD="$_ACTIVATE_OLD_LD_PRELOAD"
     echo "[activate] 错误: router 启动失败，:28080 未监听"
     return 1
 fi
 
 # ====== proxychains 配置（只走路由代理 :28080）======
-cat > /etc/proxychains4.conf <<'EOF'
-strict_chain
-proxy_dns
-remote_dns_subnet 224
-tcp_read_time_out 15000
-tcp_connect_time_out 8000
-localnet 127.0.0.0/255.0.0.0
-localnet ::1/128
-
-[ProxyList]
-socks5 127.0.0.1 28080
-EOF
+# 使用 printf 避免 heredoc 在 LD_PRELOAD 环境下的潜在问题
+printf 'strict_chain\nproxy_dns\nremote_dns_subnet 224\ntcp_read_time_out 15000\ntcp_connect_time_out 8000\nlocalnet 127.0.0.0/255.0.0.0\nlocalnet ::1/128\n\n[ProxyList]\nsocks5 127.0.0.1 28080\n' > /etc/proxychains4.conf
 
 # ====== SSH 包装脚本（排除 LD_PRELOAD）======
 export PATH="${PROJECT_DIR}/bin:${PATH}"
 
-# ====== LD_PRELOAD 透明代理（所有程序 → router :28080）======
-if [ -f "$PROXYCHAINS_SO" ]; then
-    case ":$LD_PRELOAD:" in
-        *":$PROXYCHAINS_SO:") ;;
-        *) export LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}$PROXYCHAINS_SO" ;;
-    esac
-fi
+# ====== 先清除所有旧代理变量（防止沙箱预置变量冲突）======
+unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
+unset no_proxy NO_PROXY
 
-# ====== 显式代理（curl/git 等优先使用，绕过 proxychains）======
-export ALL_PROXY="socks5://127.0.0.1:28080"
-export HTTP_PROXY="socks5://127.0.0.1:28080"
-export HTTPS_PROXY="socks5://127.0.0.1:28080"
-export http_proxy="socks5://127.0.0.1:28080"
-export https_proxy="socks5://127.0.0.1:28080"
+# ====== 显式代理（curl/git 等优先使用）======
+# 使用 socks5h:// 协议，让 DNS 远端解析，避免本地解析失败
+export ALL_PROXY="socks5h://127.0.0.1:28080"
+export HTTP_PROXY="socks5h://127.0.0.1:28080"
+export HTTPS_PROXY="socks5h://127.0.0.1:28080"
+export http_proxy="socks5h://127.0.0.1:28080"
+export https_proxy="socks5h://127.0.0.1:28080"
+export all_proxy="socks5h://127.0.0.1:28080"
 
 # ====== no_proxy：只排除本地地址 ======
 export NO_PROXY="localhost,127.0.0.1,::1"
 export no_proxy="${NO_PROXY}"
+
+# ====== LD_PRELOAD 透明代理（所有程序 → router :28080）======
+if [ -f "$PROXYCHAINS_SO" ]; then
+    case ":${_ACTIVATE_OLD_LD_PRELOAD}:" in
+        *":$PROXYCHAINS_SO:") ;;
+        *) export LD_PRELOAD="$PROXYCHAINS_SO" ;;
+    esac
+fi
+unset _ACTIVATE_OLD_LD_PRELOAD
 
 # ====== SSH 配置（虚拟网段直连 EasyTier，绕过 router）======
 SSH_CONFIG="${HOME}/.ssh/config"
@@ -104,8 +106,8 @@ EOF
 fi
 
 # ====== Git 代理 ======
-git config --global http.proxy "socks5://127.0.0.1:28080" 2>/dev/null
-git config --global https.proxy "socks5://127.0.0.1:28080" 2>/dev/null
+git config --global http.proxy "socks5h://127.0.0.1:28080" 2>/dev/null
+git config --global https.proxy "socks5h://127.0.0.1:28080" 2>/dev/null
 
 echo "代理已激活（统一入口 :28080）"
 echo ""
@@ -115,7 +117,7 @@ echo "    公网                  → 沙箱 HTTP 代理(:18080)"
 echo "    本地                  → 直连"
 echo ""
 echo "  流量路径："
-echo "    curl/git/wget    → ALL_PROXY → router(:28080) → 自动路由"
+echo "    curl/git/wget    → ALL_PROXY(socks5h) → router(:28080) → 自动路由"
 echo "    nc/python/其他   → LD_PRELOAD(proxychains) → router(:28080) → 自动路由"
 echo "    SSH              → ssh config → EasyTier(:10888)（直连，绕过 router）"
 echo ""
@@ -125,5 +127,5 @@ echo "    curl https://www.baidu.com       # 自动走公网"
 echo "    ssh root@10.101.5.239            # 自动走虚拟网段"
 echo ""
 echo "  取消代理："
-echo "    unset LD_PRELOAD ALL_PROXY HTTP_PROXY HTTPS_PROXY"
+echo "    unset LD_PRELOAD ALL_PROXY HTTP_PROXY HTTPS_PROXY http_proxy https_proxy"
 echo "    python3 box-proxy/router.py --stop"
