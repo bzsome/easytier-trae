@@ -1,20 +1,20 @@
 #!/bin/bash
-# EasyTier 全局代理激活脚本
-# 用法: source ./proxy/activate.sh（在项目根目录执行）
+# 代理激活脚本
+# 用法: source ./box-proxy/activate.sh（在项目根目录执行）
 #
-# 架构：
-#   Python/nc/curl/任意程序 --LD_PRELOAD(proxychains)--> EasyTier SOCKS5(:10888) --> 虚拟网络
-#   SSH                   --ssh config ProxyCommand--> EasyTier SOCKS5(:10888) --> 虚拟网络
-#   本地/沙箱             --proxychains localnet 排除--> 直连
+# 架构（两类代理）：
+#   虚拟网段 (10.101.0.0/16) → EasyTier SOCKS5(:10888) → EasyTier 虚拟网络
+#   公网                    → 沙箱 HTTP 代理(:18080) → 公网
+#   本地 (localhost/127.0.0.1) → 直连
 #
-# source 后，当前 shell 中所有程序无需任何配置即可访问虚拟网络。
-# SSH 使用自定义包装脚本自动排除 LD_PRELOAD（避免劫持 ProxyCommand）。
+# 实现：
+#   LD_PRELOAD(proxychains) → EasyTier SOCKS5，用于虚拟网段访问
+#   ALL_PROXY                → 沙箱 HTTP 代理，用于公网访问
+#   no_proxy                 → 排除本地地址和沙箱内网
 
-# 脚本目录：proxy/ 子目录，bin 在根目录
+# 脚本目录：box-proxy/ 子目录，bin 在根目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-GOST_ADDR="127.0.0.1:1080"
-ET_SOCKS5="127.0.0.1:10888"
 PROXYCHAINS_SO="/usr/lib/x86_64-linux-gnu/libproxychains.so.4"
 
 # ====== 确保 proxychains 已安装（沙箱 overlay 重启后可能丢失）======
@@ -22,7 +22,7 @@ if [ ! -f "$PROXYCHAINS_SO" ]; then
     echo "[activate] proxychains4 未安装，正在安装..."
     apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq proxychains4 >/dev/null 2>&1
     if [ ! -f "$PROXYCHAINS_SO" ]; then
-        echo "[activate] 错误: 无法安装 proxychains4，全局代理不可用"
+        echo "[activate] 错误: 无法安装 proxychains4，虚拟网络代理不可用"
         return 1
     fi
     echo "[activate] proxychains4 安装完成"
@@ -50,7 +50,7 @@ fi
 # 因此 SSH 必须排除 LD_PRELOAD
 export PATH="${PROJECT_DIR}/bin:${PATH}"
 
-# ====== 核心：LD_PRELOAD 透明代理 ======
+# ====== 核心：LD_PRELOAD 透明代理（用于虚拟网段）======
 if [ -f "$PROXYCHAINS_SO" ]; then
     case ":$LD_PRELOAD:" in
         *":$PROXYCHAINS_SO:") ;;
@@ -58,15 +58,18 @@ if [ -f "$PROXYCHAINS_SO" ]; then
     esac
 fi
 
-# ====== 不设置 HTTP_PROXY/ALL_PROXY ======
-# 避免 LD_PRELOAD 与程序内置代理逻辑冲突
-unset ALL_PROXY all_proxy HTTP_PROXY HTTPS_PROXY http_proxy https_proxy 2>/dev/null
+# ====== 公网代理：沙箱 HTTP 代理 ======
+# curl/wget/python requests 等会读取这些环境变量走公网代理
+export ALL_PROXY="http://127.0.0.1:18080"
+export http_proxy="http://127.0.0.1:18080"
+export https_proxy="http://127.0.0.1:18080"
 
-# ====== no_proxy 排除 ======
+# ====== no_proxy：排除本地和虚拟网段（不走公网代理）======
+# 虚拟网段通过 LD_PRELOAD -> EasyTier 访问，不走 HTTP 代理
 export NO_PROXY="localhost,127.0.0.1,::1,10.70.0.0/12,10.64.0.0/12,10.101.0.0/16,169.254.0.0/16"
 export no_proxy="${NO_PROXY}"
 
-# ====== SSH 配置 ======
+# ====== SSH 配置（虚拟网段直连 EasyTier）======
 SSH_CONFIG="${HOME}/.ssh/config"
 mkdir -p "${HOME}/.ssh" && chmod 700 "${HOME}/.ssh"
 if ! grep -q "# === EasyTier Auto-Config ===" "$SSH_CONFIG" 2>/dev/null; then
@@ -84,23 +87,24 @@ EOF
     chmod 600 "$SSH_CONFIG"
 fi
 
-# ====== Git 代理 ======
-git config --global http.proxy "socks5://${GOST_ADDR}" 2>/dev/null
-git config --global https.proxy "socks5://${GOST_ADDR}" 2>/dev/null
+# ====== Git 代理（公网）======
+git config --global http.proxy "http://127.0.0.1:18080" 2>/dev/null
+git config --global https.proxy "http://127.0.0.1:18080" 2>/dev/null
 
-echo "EasyTier 全局代理已激活"
+echo "代理已激活（双通道）"
 echo ""
-echo "  LD_PRELOAD  = proxychains -> EasyTier SOCKS5(:10888)"
-echo "  PATH        = ${PROJECT_DIR}/bin (ssh 包装脚本)"
-echo "  ssh config  = 10.101.* -> ProxyCommand -> EasyTier"
+echo "  虚拟网段 (10.101.x.x):"
+echo "    LD_PRELOAD -> EasyTier SOCKS5(:10888)"
+echo "    用法: curl http://10.101.5.239 | ssh root@10.101.5.239"
 echo ""
-echo "  无需任何前缀:"
-echo "    ssh root@10.101.5.239       # 自动通过 ssh config"
-echo "    curl http://10.101.5.239:9090  # 自动通过 LD_PRELOAD"
-echo "    python3 your_script.py         # 自动通过 LD_PRELOAD"
-echo "    nc -zv 10.101.5.50 22          # 自动通过 LD_PRELOAD"
+echo "  公网:"
+echo "    HTTP_PROXY -> 沙箱 HTTP 代理(:18080)"
+echo "    用法: curl https://www.baidu.com | git pull"
 echo ""
-echo "  curl 显式代理:"
-echo "    curl --proxy socks5h://127.0.0.1:1080 URL"
+echo "  本地: 直连（no_proxy 排除）"
 echo ""
-echo "  取消: unset LD_PRELOAD; export PATH=\$(echo \$PATH | sed \"s|${PROJECT_DIR}/bin:||\")"
+echo "  ssh config: 10.101.* -> ProxyCommand -> EasyTier"
+echo ""
+echo "  取消:"
+echo "    unset LD_PRELOAD ALL_PROXY http_proxy https_proxy"
+echo "    export PATH=\$(echo \$PATH | sed \"s|${PROJECT_DIR}/bin:||\")"

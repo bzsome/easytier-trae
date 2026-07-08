@@ -1,7 +1,7 @@
 #!/bin/bash
 # 网络连通性测试脚本
-# 检测代理启动后的网络状态：2个国内站点 + Google
-# 用法: bash proxy/test.sh
+# 检测两类代理是否正常：公网（HTTP 代理）+ 虚拟网段（EasyTier）
+# 用法: bash box-proxy/test.sh
 
 set -e
 cd "$(dirname "$0")/.."
@@ -27,8 +27,8 @@ print_result() {
 echo "===== 网络连通性测试 ====="
 echo ""
 
-# ---------- 国内站点测试（通过沙箱 HTTP 代理） ----------
-echo "--- 国内站点（HTTP 代理: 127.0.0.1:18080）---"
+# ---------- 公网测试（通过沙箱 HTTP 代理 :18080） ----------
+echo "--- 公网（HTTP 代理: 127.0.0.1:18080）---"
 
 # 百度
 if curl --proxy http://127.0.0.1:18080 -s --connect-timeout "$TIMEOUT" -o /dev/null -w "%{http_code}" https://www.baidu.com 2>/dev/null | grep -q "200"; then
@@ -48,20 +48,8 @@ fi
 
 echo ""
 
-# ---------- Google 测试（通过 SOCKS5 代理 :10888） ----------
-echo "--- 国外站点（SOCKS5 代理: 127.0.0.1:10888）---"
-
-GOOGLE_CODE=$(curl --proxy socks5h://127.0.0.1:10888 -s --connect-timeout "$TIMEOUT" -o /dev/null -w "%{http_code}" https://www.google.com 2>/dev/null || echo "000")
-if [ "$GOOGLE_CODE" = "200" ] || [ "$GOOGLE_CODE" = "301" ] || [ "$GOOGLE_CODE" = "302" ]; then
-    print_result "google.com" "$PASS"
-else
-    print_result "google.com" "$FAIL (HTTP ${GOOGLE_CODE})"
-fi
-
-echo ""
-
-# ---------- 虚拟网络连通性测试 ----------
-echo "--- 虚拟网络（EasyTier SOCKS5: 127.0.0.1:10888）---"
+# ---------- 虚拟网络测试（通过 EasyTier SOCKS5 :10888） ----------
+echo "--- 虚拟网段（EasyTier SOCKS5: 127.0.0.1:10888）---"
 
 if nc -zv -w 5 10.101.5.239 22 >/dev/null 2>&1; then
     print_result "10.101.5.239:22" "$PASS"

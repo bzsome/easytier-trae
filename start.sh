@@ -1,6 +1,6 @@
 #!/bin/bash
 # EasyTier Trae 启动脚本
-# 默认执行流程：peer-bridge → easytier → 激活全局代理 → 快速健康检查
+# 默认执行流程：peer-bridge → easytier → 激活代理 → 快速健康检查
 # SSH 服务和 test-api 作为可选项
 
 set -e
@@ -14,7 +14,7 @@ TEST_NETWORK=true
 usage() {
     echo "用法: bash start.sh [选项]"
     echo ""
-    echo "默认流程：启动 peer-bridge → easytier → 激活全局代理 → 快速健康检查"
+    echo "默认流程：启动 peer-bridge → easytier → 激活代理 → 快速健康检查"
     echo ""
     echo "选项："
     echo "  -s, --with-ssh        启动 SSH 服务（默认不启动）"
@@ -82,9 +82,9 @@ if [[ "$WITH_TEST_API" == true ]]; then
     echo ""
 fi
 
-# ========== 3. 激活全局 SOCKS5 代理 ==========
-echo "===== 3/4 激活全局 SOCKS5 代理 ====="
-source ./proxy/activate.sh
+# ========== 3. 激活代理（双通道） ==========
+echo "===== 3/4 激活代理 ====="
+source ./box-proxy/activate.sh
 echo ""
 
 # ========== 4. 快速健康检查 ==========
@@ -145,11 +145,14 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 echo "===== 启动完成 ====="
 echo ""
+echo "代理通道："
+echo "  虚拟网段: LD_PRELOAD -> EasyTier SOCKS5(:10888)"
+echo "  公网:      HTTP_PROXY  -> 沙箱 HTTP 代理(:18080)"
+echo "  本地:      直连（no_proxy）"
+echo ""
 echo "核心服务："
 echo "  peer-bridge:   curl http://localhost:18082/api/config"
 echo "  EasyTier:      ./easytier/easytier-linux-x86_64/easytier-cli peer"
-echo "  SOCKS5 代理:   socks5://127.0.0.1:10888 (EasyTier 直连)"
-echo "  gost 代理:     socks5://127.0.0.1:1080 (gost 透传)"
 echo ""
 
 if [[ "$WITH_SSH" == true ]]; then
@@ -160,14 +163,13 @@ fi
 
 echo "虚拟网络访问："
 echo "  SSH:           ssh root@10.101.5.239"
-echo "  curl:          curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80"
-echo "  Python/nc:     已激活全局代理，直接使用"
+echo "  curl:          curl http://10.101.5.239:80"
 echo ""
 echo "注意：EasyTier 使用 --no-tun 模式，无虚拟网卡，ICMP ping 不可用。"
 echo "      请使用 TCP 工具（nc/curl/ssh）测试虚拟网络连通性。"
 echo ""
-echo "全局代理：当前 shell 已激活（LD_PRELOAD + ssh config）"
-echo "新终端执行:    source ${SCRIPT_DIR}/proxy/activate.sh"
-echo "网络测试:      bash ${SCRIPT_DIR}/proxy/test.sh"
+echo "代理已激活（当前 shell）"
+echo "新终端执行:    source ${SCRIPT_DIR}/box-proxy/activate.sh"
+echo "网络测试:      bash ${SCRIPT_DIR}/box-proxy/test.sh"
 echo ""
 echo "停止:          bash stop.sh"

@@ -5,30 +5,37 @@
 ## 架构
 
 ```
-┌──────────────────────────────────────────────────────────────────┐
-│                    Trae 云沙箱                                    │
-│                                                                  │
-│  ┌─────────────┐  ┌─────────────┐  ┌──────────────┐  ┌───────┐ │
-│  │ peer-bridge │  │ easytier    │  │ test-api     │  │ proxy │ │
-│  │ (gost)      │  │ (v2.6.4)    │  │ (Go :8080)   │  │       │ │
-│  │             │  │             │  │              │  │       │ │
-│  │ 11001-11008 │──▶│ SOCKS5:10888│  │ /health      │  │activat│ │
-│  │             │  │             │  │ /system      │  │ test  │ │
-│  └──────┬──────┘  └──────┬──────┘  └──────────────┘  └───────┘ │
-│         │                │                                       │
-└─────────┼────────────────┼───────────────────────────────────────┘
-          │                │
-          │    ┌───────────▼───────────┐
-          │    │ 沙箱 HTTP 代理        │
-          └───▶│ 127.0.0.1:18080       │
-               │ (CONNECT 隧道)         │
-               └───────────┬───────────┘
-                           │
-               ┌───────────▼───────────┐
-               │ 远程 EasyTier peers   │
-               │ (TCP/WS 公共服务器)   │
-               └───────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│                        Trae 云沙箱                                 │
+│                                                                    │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌────────┐ │
+│  │ peer-bridge  │  │ easytier     │  │ test-api     │  │box-    │ │
+│  │ (gost v3.2.6)│  │ (v2.6.4)     │  │ (Go :8080)   │  │proxy   │ │
+│  │              │  │              │  │              │  │        │ │
+│  │ 11001-11008  │→→│ SOCKS5:10888 │  │ /health      │  │activate│ │
+│  │ peer 桥接    │  │ 虚拟组网     │  │ /system      │  │test    │ │
+│  └──────┬───────┘  └──────┬───────┘  └──────────────┘  └────────┘ │
+│         │                 │                                       │
+└─────────┼─────────────────┼───────────────────────────────────────┘
+          │                 │
+          │    ┌────────────▼────────────┐
+          └───▶│ 沙箱 HTTP 代理(:18080)   │
+               │ (CONNECT 隧道)           │
+               └────────────┬────────────┘
+                            │
+               ┌────────────▼────────────┐
+               │ 远程 EasyTier peers     │
+               │ (TCP/WS 公共服务器)      │
+               └─────────────────────────┘
 ```
+
+## 代理分类
+
+| 类别 | 目标 | 代理方式 | 说明 |
+|------|------|----------|------|
+| **虚拟网段** | 10.101.0.0/16 | EasyTier SOCKS5(:10888) | 通过 LD_PRELOAD(proxychains) 或 SSH ProxyCommand |
+| **公网** | 其他所有 | 沙箱 HTTP 代理(:18080) | 通过 ALL_PROXY / http_proxy 环境变量 |
+| **本地** | localhost / 127.0.0.1 | 直连 | no_proxy 排除 |
 
 ## 子模块
 
@@ -37,7 +44,7 @@
 | **peer-bridge** | [peer-bridge/](./peer-bridge/) | 基于 gost v3.2.6 的端口桥接器，通过沙箱 HTTP 代理转发到远程 peer |
 | **easytier** | [easytier/](./easytier/) | EasyTier v2.6.4 客户端，连接 `bzchao` 虚拟网络 |
 | **test-api** | [test-api/](./test-api/) | Go HTTP 服务（:8080），提供健康检查和系统信息接口 |
-| **proxy** | [proxy/](./proxy/) | 全局代理激活脚本 + 网络连通性测试脚本 |
+| **box-proxy** | [box-proxy/](./box-proxy/) | 代理模块：双通道激活 + 网络连通性测试 |
 
 ## 网络环境
 
@@ -52,7 +59,7 @@ Trae 云沙箱网络限制：
 ## 启动与停止
 
 ```bash
-# 一键启动（按顺序：peer-bridge → easytier → 激活全局代理 → 快速健康检查）
+# 一键启动（按顺序：peer-bridge → easytier → 激活代理 → 快速健康检查）
 bash start.sh
 
 # 一键停止
@@ -102,11 +109,11 @@ nc -zv -w 5 10.101.5.239 22
 # 通过 SOCKS5 代理访问虚拟网络节点
 curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80
 
-# 激活全局代理
-source ./proxy/activate.sh
+# 激活代理（双通道：虚拟网段 + 公网）
+source ./box-proxy/activate.sh
 
-# 网络测试（国内 + Google）
-bash ./proxy/test.sh
+# 网络测试（2 个国内站点 + 虚拟网络）
+bash ./box-proxy/test.sh
 
 # 系统 API（需先启动 test-api）
 curl http://localhost:8080/health
@@ -130,4 +137,4 @@ curl http://localhost:8080/system
 - [easytier README](./easytier/README.md) — 配置说明、成功标志、已知限制、故障排查
 - [peer-bridge README](./peer-bridge/README.md) — gost 配置和使用说明
 - [test-api README](./test-api/README.md) — API 接口说明
-- [proxy README](./proxy/README.md) — 代理激活和网络测试说明
+- [box-proxy README](./box-proxy/README.md) — 代理激活和网络测试说明

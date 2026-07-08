@@ -1,33 +1,19 @@
-# EasyTier 本地 TCP 桥接配置 + 全局智能路由代理（基于 gost v3）
+# EasyTier 本地 TCP 桥接配置（基于 gost v3）
 #
 # 架构：
-#   脚本 --ALL_PROXY=socks5://127.0.0.1:1080--> gost(:1080 SOCKS5) --直连--> EasyTier SOCKS5(:10888)
-#   脚本 --HTTP_PROXY=http://127.0.0.1:1080--> gost(:1080 HTTP)  --直连--> EasyTier SOCKS5(:10888)
-#   easytier-core --11001~11008--> gost(bridge) --> 沙箱HTTP代理(:18080) --> 远程peer
+#   easytier-core --11001~11008--> gost(bridge) --> 沙箱 HTTP 代理(:18080) --> 远程 peer
 #
-# 使用方式（二选一）：
-#   方式 A（推荐）：ALL_PROXY=socks5://127.0.0.1:1080 + no_proxy=10.70.0.0/12,127.0.0.1
-#   方式 B（shell 激活）：source ./proxy/activate.sh（在项目根目录执行）
+# 代理分类（见 box-proxy/activate.sh）：
+#   虚拟网段 (10.101.x.x) → EasyTier SOCKS5(:10888) → 虚拟网络
+#   公网               → 沙箱 HTTP 代理(:18080) → 公网
+#   本地               → 直连
 #
-# gost :1080 不做任何路由/分流，纯粹作为 SOCKS5/HTTP 双协议入口，
-# 把所有流量透传给 EasyTier SOCKS5(:10888)。由客户端的 no_proxy 控制哪些直连。
+# 激活代理: source ./box-proxy/activate.sh（在项目根目录执行）
 
 # ============ 转发链 ============
 
-# 转发链：透传到 EasyTier SOCKS5 代理
-chains:
-- name: easytier-socks5
-  hops:
-  - name: hop-0
-    nodes:
-    - name: socks5
-      addr: 127.0.0.1:10888
-      connector:
-        type: socks5
-      dialer:
-        type: tcp
-
 # 转发链：沙箱 HTTP 代理（用于 EasyTier peer 桥接）
+chains:
 - name: sandbox-proxy
   hops:
   - name: hop-0
@@ -43,17 +29,7 @@ chains:
 
 services:
 
-# === 全局代理入口：SOCKS5 + HTTP 双协议 ===
-# 所有流量透明转发到 EasyTier SOCKS5，由客户端 no_proxy 控制分流
-- name: smart-proxy
-  addr: ":1080"
-  handler:
-    type: auto                  # 自动识别 SOCKS5/HTTP 协议
-    chain: easytier-socks5
-  listener:
-    type: tcp
-
-# === TCP peer 桥接（原有功能）===
+# === TCP peer 桥接 ===
 - name: bridge-11001-aliyun-gz
   addr: :11001
   handler:
