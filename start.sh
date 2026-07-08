@@ -1,14 +1,14 @@
 #!/bin/bash
 # EasyTier Trae 启动脚本
 # 默认执行流程：peer-bridge → easytier → 激活全局代理 → 快速健康检查
-# SSH 服务和 system-api 作为可选项
+# SSH 服务和 test-api 作为可选项
 
 set -e
 cd "$(dirname "$0")"
 
 # ========== 参数解析 ==========
 WITH_SSH=false
-WITH_SYSTEM_API=false
+WITH_TEST_API=false
 TEST_NETWORK=true
 
 usage() {
@@ -18,14 +18,14 @@ usage() {
     echo ""
     echo "选项："
     echo "  -s, --with-ssh        启动 SSH 服务（默认不启动）"
-    echo "  -a, --with-system-api 启动 system-api（默认不启动）"
+    echo "  -a, --with-test-api   启动 test-api（默认不启动）"
     echo "  --no-test             跳过网络状态测试"
     echo "  -h, --help            显示帮助"
     echo ""
     echo "示例："
     echo "  bash start.sh                    # 默认流程"
     echo "  bash start.sh -s                 # 默认流程 + SSH"
-    echo "  bash start.sh -s -a              # 默认流程 + SSH + system-api"
+    echo "  bash start.sh -s -a              # 默认流程 + SSH + test-api"
     echo "  bash start.sh --no-test          # 跳过网络测试"
     exit 0
 }
@@ -36,8 +36,8 @@ while [[ $# -gt 0 ]]; do
             WITH_SSH=true
             shift
             ;;
-        -a|--with-system-api)
-            WITH_SYSTEM_API=true
+        -a|--with-test-api)
+            WITH_TEST_API=true
             shift
             ;;
         --no-test)
@@ -75,16 +75,16 @@ if [[ "$WITH_SSH" == true ]]; then
     echo ""
 fi
 
-# ========== 可选：启动 system-api ==========
-if [[ "$WITH_SYSTEM_API" == true ]]; then
-    echo "===== [可选] 启动 system-api ====="
-    bash system-api/start.sh 2>/dev/null || echo "system-api 编译失败（缺少 Go），跳过"
+# ========== 可选：启动 test-api ==========
+if [[ "$WITH_TEST_API" == true ]]; then
+    echo "===== [可选] 启动 test-api ====="
+    bash test-api/start.sh 2>/dev/null || echo "test-api 编译失败（缺少 Go），跳过"
     echo ""
 fi
 
 # ========== 3. 激活全局 SOCKS5 代理 ==========
 echo "===== 3/4 激活全局 SOCKS5 代理 ====="
-source ./activate-proxy.sh
+source ./proxy/activate.sh
 echo ""
 
 # ========== 4. 快速健康检查 ==========
@@ -122,11 +122,11 @@ if [[ "$TEST_NETWORK" == true ]]; then
         fi
     fi
 
-    if [[ "$WITH_SYSTEM_API" == true ]]; then
+    if [[ "$WITH_TEST_API" == true ]]; then
         if curl -s --connect-timeout 2 "http://localhost:8080/health" >/dev/null 2>&1; then
-            echo "  system-api (localhost:8080): 正常"
+            echo "  test-api (localhost:8080): 正常"
         else
-            echo "  system-api (localhost:8080): 异常或未启动"
+            echo "  test-api (localhost:8080): 异常或未启动"
         fi
     fi
 
@@ -167,6 +167,7 @@ echo "注意：EasyTier 使用 --no-tun 模式，无虚拟网卡，ICMP ping 不
 echo "      请使用 TCP 工具（nc/curl/ssh）测试虚拟网络连通性。"
 echo ""
 echo "全局代理：当前 shell 已激活（LD_PRELOAD + ssh config）"
-echo "新终端执行:    source ${SCRIPT_DIR}/activate-proxy.sh"
+echo "新终端执行:    source ${SCRIPT_DIR}/proxy/activate.sh"
+echo "网络测试:      bash ${SCRIPT_DIR}/proxy/test.sh"
 echo ""
 echo "停止:          bash stop.sh"

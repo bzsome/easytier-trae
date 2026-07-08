@@ -1,4 +1,4 @@
-# system-api
+# test-api
 
 端口访问测试服务，基于 Go 标准库实现的 HTTP API。
 
@@ -16,14 +16,14 @@
 ## 文件
 
 ```
-system-api/
+test-api/
 ├── main.go           # HTTP 服务主程序，监听 :8080
 ├── system_info.go    # 系统信息采集（CPU/内存/磁盘/负载/uptime）
 ├── go.mod
 ├── start.sh          # 启动脚本（自动编译 + 后台启动）
 ├── stop.sh           # 停止脚本
 ├── logs/             # 日志目录（gitignore）
-│   └── system-api.log
+│   └── test-api.log
 └── README.md
 ```
 
@@ -35,7 +35,7 @@ system-api/
 bash start.sh
 ```
 
-脚本会自动编译（源码有更新时重新编译）并后台启动，日志写入 `logs/system-api.log`。
+脚本会自动编译（源码有更新时重新编译）并后台启动，日志写入 `logs/test-api.log`。
 
 ### 停止
 

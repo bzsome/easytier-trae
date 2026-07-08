@@ -1,7 +1,6 @@
 #!/bin/bash
 # EasyTier 全局代理激活脚本
-# 用法: source /data/user/work/easytier-trae/activate-proxy.sh
-# 或在项目根目录: source ./activate-proxy.sh
+# 用法: source ./proxy/activate.sh（在项目根目录执行）
 #
 # 架构：
 #   Python/nc/curl/任意程序 --LD_PRELOAD(proxychains)--> EasyTier SOCKS5(:10888) --> 虚拟网络
@@ -11,21 +10,22 @@
 # source 后，当前 shell 中所有程序无需任何配置即可访问虚拟网络。
 # SSH 使用自定义包装脚本自动排除 LD_PRELOAD（避免劫持 ProxyCommand）。
 
-# 脚本目录：使用 SOURCE 路径动态解析，兼容任意安装位置
+# 脚本目录：proxy/ 子目录，bin 在根目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 GOST_ADDR="127.0.0.1:1080"
 ET_SOCKS5="127.0.0.1:10888"
 PROXYCHAINS_SO="/usr/lib/x86_64-linux-gnu/libproxychains.so.4"
 
 # ====== 确保 proxychains 已安装（沙箱 overlay 重启后可能丢失）======
 if [ ! -f "$PROXYCHAINS_SO" ]; then
-    echo "[activate-proxy] proxychains4 未安装，正在安装..."
+    echo "[activate] proxychains4 未安装，正在安装..."
     apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq proxychains4 >/dev/null 2>&1
     if [ ! -f "$PROXYCHAINS_SO" ]; then
-        echo "[activate-proxy] 错误: 无法安装 proxychains4，全局代理不可用"
+        echo "[activate] 错误: 无法安装 proxychains4，全局代理不可用"
         return 1
     fi
-    echo "[activate-proxy] proxychains4 安装完成"
+    echo "[activate] proxychains4 安装完成"
 fi
 
 # ====== 确保 proxychains 配置文件存在（overlay 重启后 /etc 会丢失）======
@@ -48,7 +48,7 @@ fi
 # SSH 通过 ssh config 的 ProxyCommand(nc) 直连 EasyTier SOCKS5
 # LD_PRELOAD 会劫持 nc 的 connect()，导致 ProxyCommand 连接失败
 # 因此 SSH 必须排除 LD_PRELOAD
-export PATH="${SCRIPT_DIR}/bin:${PATH}"
+export PATH="${PROJECT_DIR}/bin:${PATH}"
 
 # ====== 核心：LD_PRELOAD 透明代理 ======
 if [ -f "$PROXYCHAINS_SO" ]; then
@@ -91,7 +91,7 @@ git config --global https.proxy "socks5://${GOST_ADDR}" 2>/dev/null
 echo "EasyTier 全局代理已激活"
 echo ""
 echo "  LD_PRELOAD  = proxychains -> EasyTier SOCKS5(:10888)"
-echo "  PATH        = ${SCRIPT_DIR}/bin (ssh 包装脚本)"
+echo "  PATH        = ${PROJECT_DIR}/bin (ssh 包装脚本)"
 echo "  ssh config  = 10.101.* -> ProxyCommand -> EasyTier"
 echo ""
 echo "  无需任何前缀:"
@@ -103,4 +103,4 @@ echo ""
 echo "  curl 显式代理:"
 echo "    curl --proxy socks5h://127.0.0.1:1080 URL"
 echo ""
-echo "  取消: unset LD_PRELOAD; export PATH=\$(echo \$PATH | sed \"s|${SCRIPT_DIR}/bin:||\")"
+echo "  取消: unset LD_PRELOAD; export PATH=\$(echo \$PATH | sed \"s|${PROJECT_DIR}/bin:||\")"

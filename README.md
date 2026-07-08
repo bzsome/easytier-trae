@@ -1,43 +1,43 @@
 # easytier-trae
 
-在 Trae 云沙箱中通过 EasyTier 组网的完整方案，包含三个子模块。
+在 Trae 云沙箱中通过 EasyTier 组网的完整方案，包含四个子模块。
 
 ## 架构
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    Trae 云沙箱                               │
-│                                                             │
-│  ┌──────────────┐    ┌─────────────┐    ┌───────────────┐  │
-│  │ system-api   │    │ easytier    │    │ peer-bridge   │  │
-│  │ (Go :8080)   │    │ (v2.6.4)    │    │ (gost v3.2.6) │  │
-│  │              │    │             │    │               │  │
-│  │ /health      │    │ 连接本地    │    │ 监听 11001-   │  │
-│  │ /system      │───▶│ gost 端口   │───▶│ 11008,通过    │  │
-│  │ /echo        │    │ 11001-11008 │    │ HTTP 代理转发 │  │
-│  └──────────────┘    └─────────────┘    └───────┬───────┘  │
-│                                                 │          │
-└─────────────────────────────────────────────────┼──────────┘
-                                                  │
-                                    ┌─────────────▼─────────────┐
-                                    │  沙箱 HTTP 代理            │
-                                    │  127.0.0.1:18080          │
-                                    │  (CONNECT 隧道)            │
-                                    └─────────────┬─────────────┘
-                                                  │
-                                    ┌─────────────▼─────────────┐
-                                    │  远程 EasyTier peers       │
-                                    │  (TCP/WS 公共服务器)       │
-                                    └───────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│                    Trae 云沙箱                                    │
+│                                                                  │
+│  ┌─────────────┐  ┌─────────────┐  ┌──────────────┐  ┌───────┐ │
+│  │ peer-bridge │  │ easytier    │  │ test-api     │  │ proxy │ │
+│  │ (gost)      │  │ (v2.6.4)    │  │ (Go :8080)   │  │       │ │
+│  │             │  │             │  │              │  │       │ │
+│  │ 11001-11008 │──▶│ SOCKS5:10888│  │ /health      │  │activat│ │
+│  │             │  │             │  │ /system      │  │ test  │ │
+│  └──────┬──────┘  └──────┬──────┘  └──────────────┘  └───────┘ │
+│         │                │                                       │
+└─────────┼────────────────┼───────────────────────────────────────┘
+          │                │
+          │    ┌───────────▼───────────┐
+          │    │ 沙箱 HTTP 代理        │
+          └───▶│ 127.0.0.1:18080       │
+               │ (CONNECT 隧道)         │
+               └───────────┬───────────┘
+                           │
+               ┌───────────▼───────────┐
+               │ 远程 EasyTier peers   │
+               │ (TCP/WS 公共服务器)   │
+               └───────────────────────┘
 ```
 
 ## 子模块
 
 | 模块 | 路径 | 说明 |
 |------|------|------|
-| **system-api** | [system-api/](./system-api/) | Go HTTP 服务（:8080），提供健康检查和系统信息接口 |
 | **peer-bridge** | [peer-bridge/](./peer-bridge/) | 基于 gost v3.2.6 的端口桥接器，通过沙箱 HTTP 代理转发到远程 peer |
 | **easytier** | [easytier/](./easytier/) | EasyTier v2.6.4 客户端，连接 `bzchao` 虚拟网络 |
+| **test-api** | [test-api/](./test-api/) | Go HTTP 服务（:8080），提供健康检查和系统信息接口 |
+| **proxy** | [proxy/](./proxy/) | 全局代理激活脚本 + 网络连通性测试脚本 |
 
 ## 网络环境
 
@@ -64,11 +64,20 @@ bash stop.sh
 ```bash
 bash peer-bridge/start.sh    # 启动桥接器
 bash easytier/start.sh       # 启动 EasyTier
-bash system-api/start.sh     # 启动系统 API
+bash test-api/start.sh       # 启动测试 API
 
 bash peer-bridge/stop.sh     # 停止桥接器
 bash easytier/stop.sh        # 停止 EasyTier
-bash system-api/stop.sh      # 停止系统 API
+bash test-api/stop.sh        # 停止测试 API
+```
+
+### 启动参数
+
+```bash
+bash start.sh -s              # 启动 + SSH 服务
+bash start.sh -a              # 启动 + test-api
+bash start.sh -s -a           # 启动 + SSH + test-api
+bash start.sh --no-test       # 跳过网络测试，更快启动
 ```
 
 ## 重要说明
@@ -93,7 +102,13 @@ nc -zv -w 5 10.101.5.239 22
 # 通过 SOCKS5 代理访问虚拟网络节点
 curl --proxy socks5h://127.0.0.1:10888 http://10.101.5.239:80
 
-# 系统 API
+# 激活全局代理
+source ./proxy/activate.sh
+
+# 网络测试（国内 + Google）
+bash ./proxy/test.sh
+
+# 系统 API（需先启动 test-api）
 curl http://localhost:8080/health
 curl http://localhost:8080/system
 ```
@@ -114,4 +129,5 @@ curl http://localhost:8080/system
 - [代理使用说明](./docs/代理使用说明.md) — SOCKS5 代理、端口转发、LD_PRELOAD 全局代理的使用方式
 - [easytier README](./easytier/README.md) — 配置说明、成功标志、已知限制、故障排查
 - [peer-bridge README](./peer-bridge/README.md) — gost 配置和使用说明
-- [system-api README](./system-api/README.md) — API 接口说明
+- [test-api README](./test-api/README.md) — API 接口说明
+- [proxy README](./proxy/README.md) — 代理激活和网络测试说明
