@@ -6,7 +6,7 @@
 #   所有程序 → gost-router(:28080) → 自动选择：
 #     虚拟网段 (10.101.x.x) → EasyTier SOCKS5(:10888)
 #     公网                  → 沙箱 HTTP 代理(:18080)
-#     本地                  → 直连（gost bypass）
+#     本地                  → 直连（所有 node 跳过）
 #
 # 实现方式：
 #   curl/git/wget          → ALL_PROXY(socks5h://:28080) → gost-router
@@ -122,7 +122,7 @@ git config --global https.proxy "socks5h://127.0.0.1:${ROUTER_PORT}" 2>/dev/null
 
 echo "代理已激活（统一入口 :${ROUTER_PORT}）"
 echo ""
-echo "  gost-router(:${ROUTER_PORT}) 智能路由（gost bypass 实现，零代码）："
+echo "  gost-router(:${ROUTER_PORT}) 智能路由（gost 多节点链，零代码）："
 echo "    虚拟网段 (10.101.x.x) → EasyTier SOCKS5(:10888)"
 echo "    公网                  → 沙箱 HTTP 代理(:18080)"
 echo "    本地                  → 直连"

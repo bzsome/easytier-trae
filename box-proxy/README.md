@@ -6,7 +6,7 @@
 
 ```
 box-proxy/
-├── gost-router.yaml   # gost 智能路由配置（bypass 规则）
+├── gost-router.yaml   # gost 智能路由配置（节点匹配规则）
 ├── activate.sh         # 代理激活脚本（启动 gost-router + 配置环境）
 ├── test.sh             # 网络连通性测试（国内 + 虚拟网络）
 └── README.md
@@ -14,26 +14,30 @@ box-proxy/
 
 ## 智能路由
 
-`gost-router(:28080)` 接收所有 SOCKS5 连接请求，通过 gost 内置 bypass 功能根据目标地址自动选择上游：
+`gost-router(:28080)` 接收所有 SOCKS5 连接请求，通过 gost 多节点链根据目标地址自动选择上游：
 
-| 目标 | 路由 | 上游 |
-|------|------|------|
-| `10.101.0.0/16` | gost-router(:28080) → EasyTier(:10888) | EasyTier 虚拟网络 |
-| 公网域名/IP | gost-router(:28080) → 沙箱 HTTP(:18080) | 沙箱 HTTP 代理 |
-| `127.0.0.0/8`, `::1` | 直连 | 本地 |
+| 目标 | 路由 | 上游 | 决策过程 |
+|------|------|------|---------|
+| `10.101.0.0/16` | gost-router(:28080) → EasyTier(:10888) | EasyTier 虚拟网络 | node-0 匹配，直接转发 |
+| 公网域名/IP | gost-router(:28080) → 沙箱 HTTP(:18080) | 沙箱 HTTP 代理 | node-0 跳过，node-1 接受 |
+| `127.0.0.0/8`, `::1` | 直连 | 本地 | 所有 node 都跳过，gost 直连 |
 
 ### 路由原理
+
+请求依次经过 chain 中的每个 node，第一个接受该请求的 node 处理连接：
 
 ```
 gost-router(:28080) ← SOCKS5 入口
   │
-  ├── node easytier (bypass 白名单 10.101.0.0/16)
-  │   └── 匹配 → SOCKS5 → EasyTier(:10888)
+  ├── node-0 easytier（白名单：仅 10.101.0.0/16）
+  │   └── 匹配 → 转发到 EasyTier SOCKS5(:10888)
+  │   └── 不匹配 → 跳过，尝试下一个 node
   │
-  ├── node http-proxy (bypass 黑名单排除虚拟网段和本地)
-  │   └── 匹配 → HTTP CONNECT → 沙箱代理(:18080)
+  ├── node-1 http-proxy（黑名单：排除虚拟网段和本地）
+  │   └── 匹配（不在黑名单）→ 转发到沙箱代理(:18080)
+  │   └── 匹配（在黑名单）→ 跳过
   │
-  └── 两个 node 都 bypass → 直连（本地地址）
+  └── 所有 node 都跳过 → gost 直接连接目标（仅本地地址命中）
 ```
 
 ## 使用
@@ -179,14 +183,14 @@ ssh -o ProxyCommand="nc -X connect -x 127.0.0.1:18080 %h %p" user@host
     └── SSH → 公网
           └── ProxyCommand nc → 沙箱 HTTP(:18080)（手动指定，不经过 gost-router）
 
-gost-router(:28080) 内部决策（gost bypass）：
-    目标 10.101.x.x  → 连接 EasyTier SOCKS5(:10888)
-    目标 公网         → 连接 沙箱 HTTP(:18080)（CONNECT 隧道）
-    目标 127.x.x.x    → 直连
+gost-router(:28080) 内部决策（多节点链）：
+    目标 10.101.x.x  → node-0 匹配 → 连接 EasyTier SOCKS5(:10888)
+    目标 公网         → node-0 跳过，node-1 匹配 → 连接 沙箱 HTTP(:18080)（CONNECT 隧道）
+    目标 127.x.x.x    → 所有 node 跳过 → 直连
 ```
 
 ## 注意事项
 
-- gost-router 是 gost v3 内置功能，纯配置零代码，比 Python 实现更稳定高效
+- gost-router 是 gost v3 多节点链功能，纯配置零代码，比 Python 实现更稳定高效
 - 沙箱 overlay 重启后 gost-router 会丢失，需要重新 `source ./box-proxy/activate.sh`
 - SSH 和 Git 配置由 `activate.sh` 自动完成，无需手动操作

@@ -1,10 +1,11 @@
 # gost 智能路由配置
 #
-# 核心原理：单个 hop 内放多个 node，用 node level bypass 决定走哪个 node
-#   - node easytier: bypass 白名单只匹配 10.101.0.0/16
-#   - node http-proxy: bypass 黑名单排除 10.101.0.0/16 和本地
-#   - 如果 node easytier 被 bypass → 尝试 node http-proxy
-#   - 如果 node http-proxy 也被 bypass → 直连（gost 自动行为）
+# 路由决策流程：请求依次尝试 chain 中的每个 node，第一个"接受"该请求的 node 处理连接
+#   - node easytier（白名单）：只接受目标为 10.101.0.0/16 的请求，其余跳过
+#   - node http-proxy（黑名单）：接受除虚拟网段和本地以外的所有请求
+#   - 如果所有 node 都跳过 → gost 直接连接目标（仅本地地址会命中此分支）
+#
+# gost bypass 字段含义：bypass = 跳过当前 node，继续尝试下一个 node
 
 services:
 - name: smart-router
@@ -20,7 +21,8 @@ chains:
   hops:
   - name: router-hop
     nodes:
-    # node-0: EasyTier SOCKS5，bypass 白名单只匹配虚拟网段
+    # node-0: EasyTier SOCKS5
+    # bypass-virtual（白名单模式）：目标在 10.101.0.0/16 内时 bypass=false（接受请求），否则 bypass=true（跳过）
     - name: easytier
       addr: 127.0.0.1:10888
       bypass: bypass-virtual
@@ -29,8 +31,9 @@ chains:
       dialer:
         type: tcp
 
-    # node-1: HTTP 代理，bypass 黑名单排除虚拟网段和本地
-    # 当 node-0 被 bypass（不是虚拟网段）时自动 fallback 到这里
+    # node-1: 沙箱 HTTP 代理
+    # bypass-sandbox（黑名单模式）：目标在黑名单内时 bypass=true（跳过），否则 bypass=false（接受请求）
+    # 黑名单包含虚拟网段（已被 node-0 处理）和本地地址（应直连）
     - name: http-proxy
       addr: 127.0.0.1:18080
       bypass: bypass-sandbox
@@ -40,13 +43,13 @@ chains:
         type: tcp
 
 bypasses:
-# node easytier: 白名单，只有虚拟网段走这里
+# 白名单：只有虚拟网段不跳过（接受），其余全部跳过
 - name: bypass-virtual
   whitelist: true
   matchers:
   - 10.101.0.0/16
 
-# node http-proxy: 黑名单，虚拟网段和本地不走这里
+# 黑名单：匹配到的地址跳过（不接受），其余全部接受
 - name: bypass-sandbox
   matchers:
   - 10.101.0.0/16
