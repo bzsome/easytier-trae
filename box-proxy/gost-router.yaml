@@ -1,4 +1,4 @@
-# gost 智能路由配置 - 替代 router.py v3
+# gost 智能路由配置
 #
 # 核心原理：单个 hop 内放多个 node，用 node level bypass 决定走哪个 node
 #   - node easytier: bypass 白名单只匹配 10.101.0.0/16
