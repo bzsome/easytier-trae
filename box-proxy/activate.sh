@@ -2,22 +2,25 @@
 # 代理激活脚本
 # 用法: source ./box-proxy/activate.sh（在项目根目录执行）
 #
-# 架构（统一入口 :28080，自动路由）：
-#   所有程序 → router(:28080) → 自动选择：
+# 架构（统一入口 :28080，gost 智能路由）：
+#   所有程序 → gost-router(:28080) → 自动选择：
 #     虚拟网段 (10.101.x.x) → EasyTier SOCKS5(:10888)
 #     公网                  → 沙箱 HTTP 代理(:18080)
-#     本地                  → 直连
+#     本地                  → 直连（gost bypass）
 #
 # 实现方式：
-#   curl/wget             → ALL_PROXY(socks5h://:28080) → router
-#   nc/python/其他程序     → LD_PRELOAD(proxychains) → router(:28080)
-#   SSH                    → 需手动配置 ~/.ssh/config（参见 box-proxy/README.md）
+#   curl/git/wget          → ALL_PROXY(socks5h://:28080) → gost-router
+#   nc/python/其他程序     → LD_PRELOAD(proxychains) → gost-router(:28080)
+#   SSH                    → ssh config ProxyCommand → EasyTier(:10888)（绕过 proxychains）
 
 # 脚本目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROXYCHAINS_SO="/usr/lib/x86_64-linux-gnu/libproxychains.so.4"
-ROUTER_PY="${SCRIPT_DIR}/router.py"
+GOST_BIN="${PROJECT_DIR}/bin/gost"
+GOST_ROUTER_YAML="${SCRIPT_DIR}/gost-router.yaml"
+GOST_ROUTER_PID_FILE="${SCRIPT_DIR}/gost-router.pid"
+ROUTER_PORT=28080
 
 # ====== 确保 proxychains 已安装 ======
 # 优先从项目 bin/ 目录安装，其次 apt-get
@@ -42,28 +45,29 @@ echo "[activate] proxychains4 已就绪"
 _ACTIVATE_OLD_LD_PRELOAD="$LD_PRELOAD"
 export LD_PRELOAD=""
 
-# ====== 启动 router（如果未运行）======
-if [ -f "${SCRIPT_DIR}/router.pid" ]; then
-    ROUTER_PID=$(cat "${SCRIPT_DIR}/router.pid" 2>/dev/null)
-    if ! kill -0 "$ROUTER_PID" 2>/dev/null; then
-        echo "[activate] 启动 router..."
-        nohup python3 "$ROUTER_PY" --daemon >/dev/null 2>&1 &
+# ====== 启动 gost-router（如果未运行）======
+if [ -f "$GOST_ROUTER_PID_FILE" ]; then
+    GOST_PID=$(cat "$GOST_ROUTER_PID_FILE" 2>/dev/null)
+    if ! kill -0 "$GOST_PID" 2>/dev/null; then
+        echo "[activate] 启动 gost-router..."
+        nohup "$GOST_BIN" -C "$GOST_ROUTER_YAML" >/dev/null 2>&1 &
+        echo $! > "$GOST_ROUTER_PID_FILE"
         sleep 1
     fi
 else
-    echo "[activate] 启动 router..."
-    nohup python3 "$ROUTER_PY" --daemon >/dev/null 2>&1 &
+    echo "[activate] 启动 gost-router..."
+    nohup "$GOST_BIN" -C "$GOST_ROUTER_YAML" >/dev/null 2>&1 &
+    echo $! > "$GOST_ROUTER_PID_FILE"
     sleep 1
 fi
 
-if ! ss -tlnp 2>/dev/null | grep -q ":28080"; then
+if ! ss -tlnp 2>/dev/null | grep -q ":${ROUTER_PORT}"; then
     export LD_PRELOAD="$_ACTIVATE_OLD_LD_PRELOAD"
-    echo "[activate] 错误: router 启动失败，:28080 未监听"
+    echo "[activate] 错误: gost-router 启动失败，:${ROUTER_PORT} 未监听"
     return 1
 fi
 
-# ====== proxychains 配置（只走路由代理 :28080）======
-# 使用 printf 避免 heredoc 在 LD_PRELOAD 环境下的潜在问题
+# ====== proxychains 配置（只走 gost-router :28080）======
 printf 'strict_chain\nproxy_dns\nremote_dns_subnet 224\ntcp_read_time_out 15000\ntcp_connect_time_out 8000\nlocalnet 127.0.0.0/255.0.0.0\nlocalnet ::1/128\n\n[ProxyList]\nsocks5 127.0.0.1 28080\n' > /etc/proxychains4.conf
 
 # ====== SSH 包装脚本（排除 LD_PRELOAD）======
@@ -74,19 +78,18 @@ unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
 unset no_proxy NO_PROXY
 
 # ====== 显式代理（curl/git 等优先使用）======
-# 使用 socks5h:// 协议，让 DNS 远端解析，避免本地解析失败
-export ALL_PROXY="socks5h://127.0.0.1:28080"
-export HTTP_PROXY="socks5h://127.0.0.1:28080"
-export HTTPS_PROXY="socks5h://127.0.0.1:28080"
-export http_proxy="socks5h://127.0.0.1:28080"
-export https_proxy="socks5h://127.0.0.1:28080"
-export all_proxy="socks5h://127.0.0.1:28080"
+export ALL_PROXY="socks5h://127.0.0.1:${ROUTER_PORT}"
+export HTTP_PROXY="socks5h://127.0.0.1:${ROUTER_PORT}"
+export HTTPS_PROXY="socks5h://127.0.0.1:${ROUTER_PORT}"
+export http_proxy="socks5h://127.0.0.1:${ROUTER_PORT}"
+export https_proxy="socks5h://127.0.0.1:${ROUTER_PORT}"
+export all_proxy="socks5h://127.0.0.1:${ROUTER_PORT}"
 
 # ====== no_proxy：只排除本地地址 ======
 export NO_PROXY="localhost,127.0.0.1,::1"
 export no_proxy="${NO_PROXY}"
 
-# ====== LD_PRELOAD 透明代理（所有程序 → router :28080）======
+# ====== LD_PRELOAD 透明代理（所有程序 → gost-router :28080）======
 if [ -f "$PROXYCHAINS_SO" ]; then
     case ":${_ACTIVATE_OLD_LD_PRELOAD}:" in
         *":$PROXYCHAINS_SO:") ;;
@@ -95,22 +98,45 @@ if [ -f "$PROXYCHAINS_SO" ]; then
 fi
 unset _ACTIVATE_OLD_LD_PRELOAD
 
-echo "代理已激活（统一入口 :28080）"
+# ====== SSH 配置（虚拟网段直连 EasyTier，绕过 gost-router）======
+SSH_CONFIG="${HOME}/.ssh/config"
+mkdir -p "${HOME}/.ssh" && chmod 700 "${HOME}/.ssh"
+if ! grep -q "# === EasyTier Auto-Config ===" "$SSH_CONFIG" 2>/dev/null; then
+    cat >> "$SSH_CONFIG" <<'EOF'
+
+# === EasyTier Auto-Config ===
+Host 10.101.*
+    ProxyCommand env -u LD_PRELOAD nc -X 5 -x 127.0.0.1:10888 %h %p
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    ServerAliveInterval 30
+    ServerAliveCountMax 3
+# === End EasyTier Config ===
+EOF
+    chmod 600 "$SSH_CONFIG"
+fi
+
+# ====== Git 代理 ======
+git config --global http.proxy "socks5h://127.0.0.1:${ROUTER_PORT}" 2>/dev/null
+git config --global https.proxy "socks5h://127.0.0.1:${ROUTER_PORT}" 2>/dev/null
+
+echo "代理已激活（统一入口 :${ROUTER_PORT}）"
 echo ""
-echo "  router(:28080) 智能路由："
+echo "  gost-router(:${ROUTER_PORT}) 智能路由（gost bypass 实现，零代码）："
 echo "    虚拟网段 (10.101.x.x) → EasyTier SOCKS5(:10888)"
 echo "    公网                  → 沙箱 HTTP 代理(:18080)"
 echo "    本地                  → 直连"
 echo ""
 echo "  流量路径："
-echo "    curl/git/wget    → ALL_PROXY(socks5h) → router(:28080) → 自动路由"
-echo "    nc/python/其他   → LD_PRELOAD(proxychains) → router(:28080) → 自动路由"
-echo "    SSH              → 需手动配置（参见 box-proxy/README.md \"SSH 配置\" 章节）"
+echo "    curl/git/wget    → ALL_PROXY(socks5h) → gost-router(:${ROUTER_PORT}) → 自动路由"
+echo "    nc/python/其他   → LD_PRELOAD(proxychains) → gost-router(:${ROUTER_PORT}) → 自动路由"
+echo "    SSH              → ssh config → EasyTier(:10888)（直连，绕过 gost-router）"
 echo ""
 echo "  无需任何前缀，直接使用："
 echo "    curl http://10.101.5.239:80      # 自动走虚拟网段"
 echo "    curl https://www.baidu.com       # 自动走公网"
+echo "    ssh root@10.101.5.239            # 自动走虚拟网段"
 echo ""
 echo "  取消代理："
 echo "    unset LD_PRELOAD ALL_PROXY HTTP_PROXY HTTPS_PROXY http_proxy https_proxy"
-echo "    python3 box-proxy/router.py --stop"
+echo "    kill \$(cat $GOST_ROUTER_PID_FILE 2>/dev/null)   # 停止 gost-router"

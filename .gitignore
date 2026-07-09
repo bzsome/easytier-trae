@@ -25,6 +25,7 @@
 
 # ===== box-proxy: 运行时文件 =====
 /box-proxy/router.pid
+/box-proxy/gost-router.pid
 /box-proxy/logs/
 
 # ===== easytier: 运行时文件 =====

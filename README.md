@@ -10,16 +10,17 @@
 │                                                                  │
 │  ┌──────────────┐  ┌──────────────┐  ┌─────────────────────┐    │
 │  │ peer-bridge  │  │ easytier     │  │ box-proxy           │    │
-│  │ (gost v3.2.6)│  │ (v2.6.4)     │  │ router              │    │
+│  │ (gost v3.2.6)│  │ (v2.6.4)     │  │ gost-router         │    │
 │  │              │  │              │  │                     │    │
 │  │ 11001-11008  │→→│ SOCKS5:10888 │  │ :28080              │    │
-│  │ peer 桥接    │  │ 虚拟组网     │  │ 智能路由             │    │
+│  │ peer 桥接    │  │ 虚拟组网     │  │ 智能路由(bypass)     │    │
 │  └──────┬───────┘  └──────┬───────┘  └──────────┬──────────┘    │
 │         │                 │                      │               │
 │         │                 │     ┌────────────────┘               │
-│         │                 │     │ 智能路由                       │
+│         │                 │     │ gost 智能路由 (bypass)         │
 │         │                 │  10.101.x.x → EasyTier(:10888)       │
-│         │                 │  其他         → 沙箱代理(:18080)     │
+│         │                 │  其他         → 沙箱代理(:18080)       │
+│         │                 │  本地         → 直连                   │
 └─────────┼─────────────────┼─────────────────────────────────────┘
           │                 │
           │    ┌────────────▼────────────┐
@@ -35,13 +36,14 @@
 
 ## 代理分类（统一入口 :28080）
 
-激活代理后，所有程序通过统一入口 `router(:28080)` 自动路由：
+激活代理后，所有程序通过 gost-router(`:28080`) 自动路由（gost bypass 实现，零代码）：
 
 | 类别 | 目标 | 路由 | 说明 |
 |------|------|------|------|
-| **虚拟网段** | 10.101.0.0/16 | router(:28080) → EasyTier SOCKS5(:10888) | 自动识别，无需手动指定 |
-| **公网** | 其他所有 | router(:28080) → 沙箱 HTTP 代理(:18080) | 自动识别，无需手动指定 |
-| **本地** | localhost / 127.0.0.1 | router → 直连 | 自动排除 |
+| **虚拟网段** | 10.101.0.0/16 | gost-router(:28080) → EasyTier SOCKS5(:10888) | gost bypass 白名单自动匹配 |
+| **公网** | 其他所有 | gost-router(:28080) → 沙箱 HTTP 代理(:18080) | 默认路由 |
+| **本地** | localhost / 127.0.0.1 | 直连 | gost bypass 黑名单排除 |
+| **SSH** | 10.101.* | ssh config → EasyTier(:10888) | 绕过 gost-router，避免循环 |
 
 ## 子模块
 
@@ -49,7 +51,25 @@
 |------|------|------|
 | **peer-bridge** | [peer-bridge/](./peer-bridge/) | 基于 gost v3.2.6 的端口桥接器，通过沙箱 HTTP 代理转发到远程 peer |
 | **easytier** | [easytier/](./easytier/) | EasyTier v2.6.4 客户端，连接 `bzchao` 虚拟网络 |
-| **box-proxy** | [box-proxy/](./box-proxy/) | 代理模块：激活 + 智能路由 + 网络连通性测试 |
+| **box-proxy** | [box-proxy/](./box-proxy/) | 代理模块：gost-router 智能路由 + 激活 + 网络连通性测试 |
+
+## 智能路由：gost-router
+
+智能路由由 gost 内置的 **bypass** 功能实现，无需自定义代码。
+
+配置文件：[box-proxy/gost-router.yaml](./box-proxy/gost-router.yaml)
+
+```
+gost-router(:28080) ← SOCKS5 入口
+  │
+  ├── node easytier (bypass 白名单 10.101.0.0/16)
+  │   └── 匹配 → SOCKS5 → EasyTier(:10888)
+  │
+  ├── node http-proxy (bypass 黑名单排除虚拟网段和本地)
+  │   └── 匹配 → HTTP CONNECT → 沙箱代理(:18080)
+  │
+  └── 两个 node 都 bypass → 直连（本地地址）
+```
 
 ## 网络环境
 
@@ -64,21 +84,34 @@ Trae 云沙箱网络限制：
 ## 启动与停止
 
 ```bash
-# 一键启动（peer-bridge → easytier → 阶段一验证 → 激活代理 → 阶段二验证）
+# 一键启动（peer-bridge → easytier → gost-router → 阶段一验证 → 激活代理 → 阶段二验证）
 bash start.sh
 
 # 只启动，不验证
 bash start.sh --no-test
 
-# 一键停止
+# 一键停止（gost-router → easytier → peer-bridge）
 bash stop.sh
+```
+
+也可单独启动/停止单个子模块：
+
+```bash
+bash peer-bridge/start.sh    # 启动桥接器
+bash easytier/start.sh       # 启动 EasyTier
+bash peer-bridge/stop.sh     # 停止桥接器
+bash easytier/stop.sh        # 停止 EasyTier
+
+# 启动/停止 gost-router
+./bin/gost -C box-proxy/gost-router.yaml
+kill $(cat box-proxy/gost-router.pid)
 ```
 
 ## 重要说明
 
 EasyTier 使用 `--no-tun true` 模式（无 TUN 虚拟网卡），因此：
 - **ICMP ping 和无代理直连均不可用**
-- 请使用 **curl 通过 SOCKS5 代理或 router** 测试连通性
+- 请使用 **curl 通过 SOCKS5 代理或 gost-router** 测试连通性
 - 本机虚拟 IP 由 DHCP 自动分配（通常为 `10.101.5.x`）
 
 ## 快速验证
@@ -128,16 +161,17 @@ ss -tlnp | grep -E ':(2280|10888|28080)'
 
 # 3. 阶段一：显式 --proxy 测试链路（不依赖 ALL_PROXY）
 curl --proxy socks5h://127.0.0.1:10888 -s http://10.101.5.239              # EasyTier 直连虚拟网段
-curl --proxy socks5h://127.0.0.1:28080 -s http://10.101.5.239              # router 路由虚拟网段
+curl --proxy socks5h://127.0.0.1:28080 -s http://10.101.5.239              # gost-router 路由虚拟网段
 curl --proxy http://127.0.0.1:18080 -s https://www.baidu.com -o /dev/null  # 沙箱代理公网
 
 # 4. 激活代理
 source ./box-proxy/activate.sh
 
 # 5. 阶段二：无 --proxy 验证透明代理（ALL_PROXY 自动路由）
-curl http://10.101.5.239:80           # 应自动走 router → EasyTier
-curl https://www.baidu.com             # 应自动走 router → 沙箱代理
+curl http://10.101.5.239:80           # 应自动走 gost-router → EasyTier
+curl https://www.baidu.com             # 应自动走 gost-router → 沙箱代理
 curl http://localhost:2280/api/config  # 应直连（不走代理）
+ssh root@10.101.5.239                 # 应自动走 EasyTier（SSH config）
 
 # 6. 其他常用命令
 ./easytier/easytier-linux-x86_64/easytier-cli peer   # peer 列表
@@ -158,7 +192,7 @@ bash ./box-proxy/test.sh                                 # 详细网络测试
 - [代理使用说明](./docs/代理使用说明.md) — SOCKS5 代理、端口转发、LD_PRELOAD 全局代理的使用方式
 - [easytier README](./easytier/README.md) — 配置说明、成功标志、已知限制、故障排查
 - [peer-bridge README](./peer-bridge/README.md) — gost 配置和使用说明
-- [box-proxy README](./box-proxy/README.md) — 代理激活、各程序使用 router 的方式、网络测试
+- [box-proxy README](./box-proxy/README.md) — 代理激活、各程序使用 gost-router 的方式、网络测试
 
 ## other 目录（可选功能）
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # EasyTier Trae 启动脚本
-# 流程：peer-bridge → easytier → 阶段一验证(链头) → 激活代理 → 阶段二验证(透明代理)
+# 流程：peer-bridge → easytier → gost-router → 阶段一验证(链头) → 激活代理 → 阶段二验证(透明代理)
 
 set -e
 cd "$(dirname "$0")"
@@ -11,7 +11,7 @@ TEST_NETWORK=true
 usage() {
     echo "用法: bash start.sh [选项]"
     echo ""
-    echo "流程：启动 peer-bridge → easytier → 阶段一验证(链头) → 激活代理 → 阶段二验证(透明代理)"
+    echo "流程：启动 peer-bridge → easytier → gost-router → 阶段一验证 → 激活代理 → 阶段二验证"
     echo ""
     echo "选项："
     echo "  --no-test             跳过所有验证"
@@ -49,24 +49,22 @@ echo "===== 2/4 启动 easytier ====="
 bash easytier/start.sh
 echo ""
 
-# ========== 2.5 启动 router（阶段一需要测试 router 链路）==========
-echo "===== 2.5/4 启动 router ====="
-ROUTER_PY="./box-proxy/router.py"
-if [ -f "${ROUTER_PY}" ]; then
-    # 清理旧进程
-    if [ -f "./box-proxy/router.pid" ]; then
-        OLD_PID=$(cat ./box-proxy/router.pid 2>/dev/null)
-        kill -0 "$OLD_PID" 2>/dev/null && kill "$OLD_PID" 2>/dev/null
-    fi
-    nohup python3 "$ROUTER_PY" --daemon >/dev/null 2>&1 &
+# ========== 2.5 启动 gost-router（阶段一需要测试 router 链路）==========
+echo "===== 2.5/4 启动 gost-router ====="
+GOST_ROUTER_PID_FILE="./box-proxy/gost-router.pid"
+GOST_ROUTER_YAML="./box-proxy/gost-router.yaml"
+if [ ! -f "$GOST_ROUTER_PID_FILE" ] || ! kill -0 "$(cat "$GOST_ROUTER_PID_FILE" 2>/dev/null)" 2>/dev/null; then
+    nohup ./bin/gost -C "$GOST_ROUTER_YAML" >/dev/null 2>&1 &
+    echo $! > "$GOST_ROUTER_PID_FILE"
     sleep 1
-    if ss -tlnp 2>/dev/null | grep -q ":28080"; then
-        echo "  router 已启动，:28080 监听正常"
-    else
-        echo "  router 启动失败，:28080 未监听"
-    fi
+    echo "gost-router 已启动 (pid: $(cat $GOST_ROUTER_PID_FILE))"
 else
-    echo "  router.py 不存在，跳过"
+    echo "gost-router 已在运行 (pid: $(cat $GOST_ROUTER_PID_FILE))"
+fi
+if ss -tlnp 2>/dev/null | grep -q ":28080"; then
+    echo "  监听: :28080 (SOCKS5 智能路由)"
+else
+    echo "  错误: :28080 未监听"
 fi
 echo ""
 
@@ -82,7 +80,7 @@ if [[ "$TEST_NETWORK" == true ]]; then
 
     # --- 3a. 端口监听检查（用 ss，不经过任何代理）---
     echo "--- 端口监听检查 ---"
-    for svc in "gost API|:2280" "EasyTier SOCKS5|:10888" "router|:28080"; do
+    for svc in "gost API|:2280" "EasyTier SOCKS5|:10888" "gost-router|:28080"; do
         name="${svc%%|*}"; port="${svc##*|}"
         if ss -tlnp 2>/dev/null | grep -q "$port"; then
             echo "  $name ($port): 正常"
@@ -137,13 +135,13 @@ if [[ "$TEST_NETWORK" == true ]]; then
         ((PHASE1_FAIL++))
     fi
 
-    # router → 虚拟网络
+    # gost-router → 虚拟网络
     ROUTER_VNET_CODE=$(curl --proxy socks5h://127.0.0.1:28080 -s --connect-timeout 8 -o /dev/null -w "%{http_code}" http://10.101.5.239 2>/dev/null || echo "000")
     if [ "$ROUTER_VNET_CODE" = "200" ]; then
-        echo "  router → 10.101.5.239:80: 正常 (HTTP $ROUTER_VNET_CODE，智能路由生效)"
+        echo "  gost-router → 10.101.5.239:80: 正常 (HTTP $ROUTER_VNET_CODE，智能路由生效)"
         ((PHASE1_PASS++))
     else
-        echo "  router → 10.101.5.239:80: 异常 (HTTP $ROUTER_VNET_CODE)"
+        echo "  gost-router → 10.101.5.239:80: 异常 (HTTP $ROUTER_VNET_CODE)"
         ((PHASE1_FAIL++))
     fi
 
@@ -157,13 +155,13 @@ if [[ "$TEST_NETWORK" == true ]]; then
         ((PHASE1_FAIL++))
     fi
 
-    # router → 公网（验证 router 公网路由）
+    # gost-router → 公网（验证 gost-router 公网路由）
     ROUTER_PUB_CODE=$(curl --proxy socks5h://127.0.0.1:28080 -s --connect-timeout 8 -o /dev/null -w "%{http_code}" https://www.baidu.com 2>/dev/null || echo "000")
     if [ "$ROUTER_PUB_CODE" = "200" ]; then
-        echo "  router → baidu.com: 正常 (HTTP $ROUTER_PUB_CODE，公网路由生效)"
+        echo "  gost-router → baidu.com: 正常 (HTTP $ROUTER_PUB_CODE，公网路由生效)"
         ((PHASE1_PASS++))
     else
-        echo "  router → baidu.com: 异常 (HTTP $ROUTER_PUB_CODE)"
+        echo "  gost-router → baidu.com: 异常 (HTTP $ROUTER_PUB_CODE)"
         ((PHASE1_FAIL++))
     fi
 
@@ -189,7 +187,7 @@ if [[ "$TEST_NETWORK" == true ]]; then
     # --- 4a. ALL_PROXY 自动路由验证（curl 不带 --proxy）---
     echo "--- ALL_PROXY 自动路由验证（curl 无 --proxy）---"
 
-    # 虚拟网段 → 应自动走 router → EasyTier SOCKS5
+    # 虚拟网段 → 应自动走 gost-router → EasyTier SOCKS5
     VNET_CODE=$(curl -s --connect-timeout 8 -o /dev/null -w "%{http_code}" http://10.101.5.239 2>/dev/null || echo "000")
     if [ "$VNET_CODE" = "200" ]; then
         echo "  虚拟网段 10.101.5.239:80: 正常 (HTTP $VNET_CODE, 自动路由生效)"
@@ -199,7 +197,7 @@ if [[ "$TEST_NETWORK" == true ]]; then
         ((PHASE2_FAIL++))
     fi
 
-    # 公网 → 应自动走 router → 沙箱 HTTP 代理
+    # 公网 → 应自动走 gost-router → 沙箱 HTTP 代理
     PUB_CODE=$(curl -s --connect-timeout 8 -o /dev/null -w "%{http_code}" https://www.baidu.com 2>/dev/null || echo "000")
     if [ "$PUB_CODE" = "200" ]; then
         echo "  公网 baidu.com: 正常 (HTTP $PUB_CODE, 自动路由生效)"
@@ -258,22 +256,22 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 echo "===== 启动完成 ====="
 echo ""
-echo "智能路由代理（统一入口 :28080）："
-echo "  虚拟网段 (10.101.x.x) → router(:28080) → EasyTier SOCKS5(:10888)"
-echo "  公网                  → router(:28080) → 沙箱 HTTP 代理(:18080)"
-echo "  本地                  → 直连"
+echo "智能路由 gost-router（统一入口 :28080）："
+echo "  虚拟网段 (10.101.x.x) → gost-router(:28080) → EasyTier SOCKS5(:10888)"
+echo "  公网                  → gost-router(:28080) → 沙箱 HTTP 代理(:18080)"
+echo "  本地                  → 直连（gost bypass）"
 echo ""
 echo "核心服务："
 echo "  peer-bridge:   curl http://localhost:2280/api/config"
 echo "  EasyTier:      ./easytier/easytier-linux-x86_64/easytier-cli peer"
-echo "  router:        python3 box-proxy/router.py --stop"
+echo "  gost-router:   ./bin/gost -C box-proxy/gost-router.yaml"
 echo ""
 echo "激活后无需前缀，直接使用："
 echo "  curl http://10.101.5.239:80        # 自动走虚拟网段"
 echo "  curl https://www.baidu.com         # 自动走公网"
 echo ""
 echo "注意：EasyTier 使用 --no-tun 模式，无虚拟网卡，ICMP ping 和无代理直连均不可用。"
-echo "      请使用 curl 通过 SOCKS5 代理(:10888) 或 router(:28080) 测试虚拟网络连通性。"
+echo "      请使用 curl 通过 SOCKS5 代理(:10888) 或 gost-router(:28080) 测试虚拟网络连通性。"
 echo ""
 echo "代理已激活（当前 shell）"
 echo "新终端执行:    source ${SCRIPT_DIR}/box-proxy/activate.sh"

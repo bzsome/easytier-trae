@@ -1,0 +1,19 @@
+dhcp = true
+listeners = []
+
+[network_identity]
+network_name = "bzchao"
+network_secret = "123456"
+
+[[peer]]
+uri = "tcp://39.108.52.138:11010"
+[[peer]]
+uri = "tcp://101.251.161.10:11010"
+[[peer]]
+uri = "tcp://115.193.125.180:11010"
+[[peer]]
+uri = "tcp://116.237.137.38:11010"
+[[peer]]
+uri = "tcp://47.108.222.19:11010"
+[[peer]]
+uri = "ws://47.108.222.19:11011/"

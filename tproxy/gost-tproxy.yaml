@@ -1,0 +1,27 @@
+chains:
+- name: socks5-proxy
+  hops:
+  - name: hop-0
+    nodes:
+    - name: bridge
+      addr: "/workspace/easytier-trae/tproxy/proxy.sock"
+      connector:
+        type: socks5
+      dialer:
+        type: unix
+
+services:
+- name: tproxy
+  addr: ":12345"
+  handler:
+    type: red
+    chain: socks5-proxy
+    metadata:
+      sniffing: false
+  listener:
+    type: red
+
+api:
+  addr: ":2290"
+  pathPrefix: /api
+  accesslog: false

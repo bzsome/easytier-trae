@@ -1,0 +1,55 @@
+# gost 智能路由配置 - 替代 router.py v3
+#
+# 核心原理：单个 hop 内放多个 node，用 node level bypass 决定走哪个 node
+#   - node easytier: bypass 白名单只匹配 10.101.0.0/16
+#   - node http-proxy: bypass 黑名单排除 10.101.0.0/16 和本地
+#   - 如果 node easytier 被 bypass → 尝试 node http-proxy
+#   - 如果 node http-proxy 也被 bypass → 直连（gost 自动行为）
+
+services:
+- name: smart-router
+  addr: ":28080"
+  handler:
+    type: socks5
+    chain: chain-0
+  listener:
+    type: tcp
+
+chains:
+- name: chain-0
+  hops:
+  - name: router-hop
+    nodes:
+    # node-0: EasyTier SOCKS5，bypass 白名单只匹配虚拟网段
+    - name: easytier
+      addr: 127.0.0.1:10888
+      bypass: bypass-virtual
+      connector:
+        type: socks5
+      dialer:
+        type: tcp
+
+    # node-1: HTTP 代理，bypass 黑名单排除虚拟网段和本地
+    # 当 node-0 被 bypass（不是虚拟网段）时自动 fallback 到这里
+    - name: http-proxy
+      addr: 127.0.0.1:18080
+      bypass: bypass-sandbox
+      connector:
+        type: http
+      dialer:
+        type: tcp
+
+bypasses:
+# node easytier: 白名单，只有虚拟网段走这里
+- name: bypass-virtual
+  whitelist: true
+  matchers:
+  - 10.101.0.0/16
+
+# node http-proxy: 黑名单，虚拟网段和本地不走这里
+- name: bypass-sandbox
+  matchers:
+  - 10.101.0.0/16
+  - 127.0.0.0/8
+  - ::1/128
+  - localhost
