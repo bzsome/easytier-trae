@@ -20,20 +20,66 @@ easytier/
 
 ### 前置条件
 
-先启动 [peer-bridge](../peer-bridge/) 桥接器（gost），否则 easytier 无法连接到远程 peer。
+先启动 [peer-bridge](../peer-bridge/) 桥接器（gost），否则 easytier 无法连接到远程 peer：
 
-### 启动
+```bash
+bash ../peer-bridge/start.sh
+```
+
+确认 gost 日志显示 7 个 bridge service 已就绪：
+```
+listening on [::]:11001  bridge-11001-aliyun-gz
+listening on [::]:11002  bridge-11002-sbgov
+...
+listening on [::]:11008  bridge-11008-bzchao-ws
+```
+
+### 启动 easytier
 
 ```bash
 bash easytier/start.sh
 ```
 
-脚本会自动检查 `easytier-core` 二进制，不存在则从 GitHub 下载。
+脚本优先使用目录下的 `config-bridge.toml` 配置文件启动，二进制缺失时会自动下载。
 
-参数说明：
-- `--config-file`：指定配置文件
-- `--no-tun true`：沙箱无 `/dev/net/tun`，必须禁用 TUN 设备
-- `--console-log-level info`：日志级别
+#### 启动参数（已内置在 start.sh 中）
+
+| 参数 | 值 | 说明 |
+|------|---|------|
+| `--config-file` | `config-bridge.toml` | 指定配置文件（含网络名、密码、peer 列表） |
+| `--no-tun` | `true` | 沙箱无 `/dev/net/tun`，必须禁用 TUN 设备 |
+| `--socks5` | `10888` | 启动 SOCKS5 代理，供 `--no-tun` 模式下 TCP 工具使用 |
+| `--console-log-level` | `info` | 日志级别 |
+
+#### 镜像下载（避免 GitHub 直连失败）
+
+脚本内置了 **5 个 GitHub 加速镜像**，按优先级依次尝试：
+
+| 优先级 | 镜像 | 说明 |
+|--------|------|------|
+| 1 | `v6.gh-proxy.org` | IPv6 环境首选 |
+| 2 | `hk.gh-proxy.org` | 香港节点 |
+| 3 | `cdn.gh-proxy.org` | CDN 加速 |
+| 4 | `edgeone.gh-proxy.org` | EdgeOne 加速 |
+| 5 | `ghfast.top` | ghfast 镜像 |
+
+全部镜像失败才回退到 GitHub 直连（走 127.0.0.1:18080 代理）。
+
+参考：[EasyTier 官方下载页](https://easytier.cn/guide/download.html) 提供了以上镜像地址。
+
+#### 手动下载（当所有镜像都不可用时）
+
+```bash
+# 手动下载 v2.6.4
+curl -L -o easytier-linux-x86_64-v2.6.4.zip \
+  https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-linux-x86_64-v2.6.4.zip
+
+# 解压到正确位置
+unzip easytier-linux-x86_64-v2.6.4.zip
+cp easytier-linux-x86_64/easytier-core ./easytier-linux-x86_64/
+cp easytier-linux-x86_64/easytier-cli ./easytier-linux-x86_64/
+chmod +x ./easytier-linux-x86_64/easytier-core ./easytier-linux-x86_64/easytier-cli
+```
 
 ### 验证
 
